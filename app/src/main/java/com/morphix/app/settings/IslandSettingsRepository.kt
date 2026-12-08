@@ -1,0 +1,93 @@
+package com.morphix.app.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.islandSettingsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "morphix_island_settings"
+)
+
+class IslandSettingsRepository(private val context: Context) {
+
+    private val appContext = context.applicationContext
+
+    val settings: Flow<IslandSettings> = appContext.islandSettingsDataStore.data.map { prefs ->
+        IslandSettings(
+            offsetXdp = prefs[KEY_OFFSET_X] ?: IslandSettings.DEFAULT.offsetXdp,
+            offsetYdp = prefs[KEY_OFFSET_Y] ?: IslandSettings.DEFAULT.offsetYdp,
+            widthDp = prefs[KEY_WIDTH] ?: IslandSettings.DEFAULT.widthDp,
+            heightDp = prefs[KEY_HEIGHT] ?: IslandSettings.DEFAULT.heightDp,
+            cornerRadiusDp = prefs[KEY_CORNER_RADIUS] ?: IslandSettings.DEFAULT.cornerRadiusDp,
+            isWhitePill = prefs[KEY_IS_WHITE_PILL] ?: IslandSettings.DEFAULT.isWhitePill,
+            animationPreset = prefs[KEY_ANIMATION_PRESET]
+                ?.let { name -> AnimationPreset.entries.firstOrNull { it.name == name } }
+                ?: IslandSettings.DEFAULT.animationPreset,
+            hasCompletedOnboarding = prefs[KEY_ONBOARDING_COMPLETED]
+                ?: IslandSettings.DEFAULT.hasCompletedOnboarding,
+            isIslandEnabled = prefs[KEY_ISLAND_ENABLED]
+                ?: IslandSettings.DEFAULT.isIslandEnabled
+        ).clamped()
+    }
+
+    suspend fun save(settings: IslandSettings) {
+        val safe = settings.clamped()
+        appContext.islandSettingsDataStore.edit { prefs ->
+            prefs[KEY_OFFSET_X] = safe.offsetXdp
+            prefs[KEY_OFFSET_Y] = safe.offsetYdp
+            prefs[KEY_WIDTH] = safe.widthDp
+            prefs[KEY_HEIGHT] = safe.heightDp
+            prefs[KEY_CORNER_RADIUS] = safe.cornerRadiusDp
+            prefs[KEY_IS_WHITE_PILL] = safe.isWhitePill
+            prefs[KEY_ANIMATION_PRESET] = safe.animationPreset.name
+            prefs[KEY_ONBOARDING_COMPLETED] = safe.hasCompletedOnboarding
+            prefs[KEY_ISLAND_ENABLED] = safe.isIslandEnabled
+        }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        appContext.islandSettingsDataStore.edit { prefs ->
+            prefs[KEY_ONBOARDING_COMPLETED] = completed
+        }
+    }
+
+    suspend fun setIslandEnabled(enabled: Boolean) {
+        appContext.islandSettingsDataStore.edit { prefs ->
+            prefs[KEY_ISLAND_ENABLED] = enabled
+        }
+    }
+
+    suspend fun reset() {
+        appContext.islandSettingsDataStore.edit { prefs ->
+            val onboarded = prefs[KEY_ONBOARDING_COMPLETED] ?: false
+            val defaults = IslandSettings.DEFAULT.copy(hasCompletedOnboarding = onboarded)
+            prefs[KEY_OFFSET_X] = defaults.offsetXdp
+            prefs[KEY_OFFSET_Y] = defaults.offsetYdp
+            prefs[KEY_WIDTH] = defaults.widthDp
+            prefs[KEY_HEIGHT] = defaults.heightDp
+            prefs[KEY_CORNER_RADIUS] = defaults.cornerRadiusDp
+            prefs[KEY_IS_WHITE_PILL] = defaults.isWhitePill
+            prefs[KEY_ANIMATION_PRESET] = defaults.animationPreset.name
+            prefs[KEY_ONBOARDING_COMPLETED] = defaults.hasCompletedOnboarding
+        }
+    }
+
+    private companion object {
+        val KEY_OFFSET_X = floatPreferencesKey("offset_x_dp")
+        val KEY_OFFSET_Y = floatPreferencesKey("offset_y_dp")
+        val KEY_WIDTH = floatPreferencesKey("width_dp")
+        val KEY_HEIGHT = floatPreferencesKey("height_dp")
+        val KEY_CORNER_RADIUS = floatPreferencesKey("corner_radius_dp")
+        val KEY_IS_WHITE_PILL = booleanPreferencesKey("is_white_pill")
+        val KEY_ANIMATION_PRESET = stringPreferencesKey("animation_preset")
+        val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("has_completed_onboarding")
+        val KEY_ISLAND_ENABLED = booleanPreferencesKey("is_island_enabled")
+    }
+}

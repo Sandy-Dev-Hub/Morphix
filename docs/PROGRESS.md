@@ -7,7 +7,7 @@
 - Target test device: Samsung `SM_A146B` (Galaxy A14 5G), Android 15 (API 35)
 
 ## Completed Steps
-- **Step 0: Overlay prototype** (verified visible on Samsung SM_A146B; added Black/White pill toggle for dark mode)
+- **Step 0: Overlay prototype** (verified visible and tappable — 8 logged taps on Samsung SM_A146B, Android 15)
   - Created Gradle Kotlin DSL project with `:app` module.
   - Implemented `OverlayPrototypeManager` using `WindowManager` (`TYPE_APPLICATION_OVERLAY`, `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` on API 30+ / `SHORT_EDGES` on API 29) to draw a 126x34dp pill at top-center (`y = 8dp`) and log taps (`MorphixStep0` tag + in-app counter).
   - Implemented `MainActivity` with overlay permission check/request, Show Pill, Remove Pill, Black/White toggle, and live tap counter.
@@ -18,10 +18,54 @@
   - Added `IslandActivity` + `ActivityCategory` (music, battery, notification, bluetooth, timer, navigation, assistant, extension) and minimal `ActivityProvider` interface (no implementations yet).
   - Implemented `IslandState` (`Hidden`, `Idle`, `Compact`, `Expanded`, `Transitioning`) and `IslandStateManager` with `StateFlow<IslandState>` and validated transition rules.
   - Added `IslandStateManagerTest` covering allowed and blocked transitions.
+- **Step 1.3: Overlay permission screen**
+  - Added `OverlayPermissionHelper` and `rememberOverlayPermissionState()` (refreshes on `ON_RESUME`).
+  - Added `OverlayPermissionScreen` with clear privacy/purpose explanation, live Granted/Not granted status, Settings link, and Continue/Manage actions.
+  - Wired `MainActivity` and `Step0Screen` to navigate cleanly to `OverlayPermissionScreen`.
+- **Step 1.4: `specialUse` foreground service**
+  - Declared `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`, and `MorphixOverlayService` (`foregroundServiceType="specialUse"` + `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`) in `AndroidManifest.xml`.
+  - Implemented `MorphixOverlayService` with low-importance notification channel, ongoing notification + Stop action, idempotent start (no duplicate island), and clean stop/destroy removal.
+  - Updated `Step0Screen` to start/stop the service from the visible app and explain/request `POST_NOTIFICATIONS` on Android 13+ without ever blocking the island if denied.
+- **Step 1.5: Compose island in overlay window**
+  - Added `OverlayLifecycleOwner` implementing `LifecycleOwner`, `SavedStateRegistryOwner`, and `ViewModelStoreOwner`.
+  - Replaced `OverlayPrototypeManager` with `IslandOverlayController` using `ComposeView` sized strictly to the island (`126x34dp`) so surrounding touches pass through to underlying apps.
+  - Wired `MorphixOverlayService` and `Step0Screen` to `IslandOverlayController` and `IslandStateManager`.
+- **Step 1.6: Tap to expand and collapse with spring animation**
+  - Updated `IslandOverlayController` to toggle `Compact <-> Expanded` on tap using Compose `spring(DampingRatioMediumBouncy, StiffnessMediumLow)` for width, height, and corner radius.
+  - Enlarges the `WindowManager` window before expanding (with overshoot margin `352x168dp`) and shrinks it back to `126x34dp` only after the collapse animation settles (`windowAnimations = 0`).
+  - Added `IslandOverlayToggleTest` verifying 20 rapid toggles remain consistent.
+  - Verified on Samsung `SM_A146B` (Android 15): smooth expand/collapse and 20 rapid taps without crash; minor 1-frame horizontal shift can occasionally appear on final window shrink due to `WindowManager` `updateViewLayout` buffer sync.
+- **Step 1.7: `DisplayCutout` detection & orientation handling**
+  - Added `CutoutPositioner` classifying `CENTER`, `LEFT`, `RIGHT`, `NOTCH`, and `NONE` cutouts, handling display density, landscape side-cutout ignoring, and expanded-window edge clamping.
+  - Wired `IslandOverlayController` to read `DisplayCutout` (`WindowMetrics` on API 30+, `defaultDisplay.cutout` on API 29) and refresh coordinates on `ComponentCallbacks.onConfigurationChanged`.
+  - Added `CutoutPositionerTest` covering all 5 cutout types, density scaling, and landscape orientation.
+- **Step 1.8: Live customization & DataStore persistence**
+  - Added `androidx.datastore:datastore-preferences:1.1.1`.
+  - Created `IslandSettings` (X/Y offset, width, height, corner radius, pill color, clamping, and `DEFAULT`) and `IslandSettingsRepository` backed by DataStore.
+  - Wired `IslandOverlayController`, `MorphixOverlayService`, and `Step0Screen` sliders + Reset button so changes apply live and persist across restarts; added `withFrameNanos` + 32 ms settle guard before window shrink.
+  - Added `IslandSettingsTest`.
+- **Step 1.9: Dashboard**
+  - Added `AnimationPreset` (`SNAPPY`, `BALANCED`, `GENTLE`) to `IslandSettings` / `IslandSettingsRepository` and wired it to `IslandOverlayController.springSpecFor()`.
+  - Extracted shared `MorphixIslandPill` composable so the Dashboard's **Live Preview** matches the real overlay island and spring physics.
+  - Replaced `Step0Screen` with `DashboardScreen`: branding, interactive live preview, enable switch, permission status, customization & camera alignment, animation settings, feature status (`"Coming later"` labels), Settings/diagnostics, and About.
+- **Step 1.10: Onboarding**
+  - Persisted `hasCompletedOnboarding` in `IslandSettingsRepository` (preserved on geometry reset; added Replay Onboarding option in Dashboard).
+  - Built `OnboardingScreen` with welcome header, auto-animating/interactive `MorphixIslandPill` preview, privacy explanation, live overlay permission setup, **Continue & Start Island**, and safe **Skip for now**.
+  - Wired `MainActivity` to show `OnboardingScreen` on fresh install until completed/skipped.
+- **Step 1.11: Permission revocation, rotation, process death, and cleanup**
+  - Added `AppOpsManager.OnOpChangedListener` for `OPSTR_SYSTEM_ALERT_WINDOW` in `MorphixOverlayService` so revoking overlay permission stops the overlay and service immediately.
+  - Persisted `isIslandEnabled` in `IslandSettingsRepository` so `START_STICKY` restarts after process death respect the user's on/off state and permission status.
+  - Refreshed `POST_NOTIFICATIONS` and overlay status on `ON_RESUME` in `DashboardScreen`, and hardened `IslandOverlayController` `addView` / `updateViewLayout` / `remove` cleanup guards.
+- **Step 1.12: Phase 1 documentation, license, debug APK & wrap-up**
+  - Added `LICENSE` (MIT) and developer-ready `README.md` with build steps, architecture, privacy guarantees, and known limitations.
+  - Built final Phase 1 debug APK (`app/build/outputs/apk/debug/app-debug.apk`) and ran full unit test suite.
 
 ## Decisions
 - Package name set to `com.morphix.app` for the new project.
 - Using `compileSdk = 35` (installed on build machine; `android-37.0` is present as a preview/new dir name not matched by AGP 8.7.3) with `targetSdk = 36` and `minSdk = 29`.
 
 ## Open Problems / Gates
-- **Step 0 Gate**: Waiting for user to test the black pill on their Samsung phone (home screen, inside another app, landscape) and report whether taps inside the status bar area arrive.
+- **WindowManager Shrink Frame Artifact**: Minor 1-frame left-shift can occur after rapid continuous tapping when shrinking the overlay window (`352 dp -> 126 dp`) due to `SurfaceFlinger` / `RenderThread` buffer sync.
+- **System Settings Overlay Hiding**: Android 12–15 hides `TYPE_APPLICATION_OVERLAY` windows on sensitive Settings screens (`HIDE_OVERLAY_WINDOWS`); expected OS security behavior.
+- **Gradle Wrapper**: `gradlew` / `gradle-wrapper.jar` not yet committed; build via Android Studio or local Gradle `8.11.1`.
+- **Phase 1 Gate**: Phase 1 complete. Waiting for user approval before starting Phase 2 (Animation engine and gestures).

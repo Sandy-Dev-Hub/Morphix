@@ -1,0 +1,719 @@
+package com.morphix.app.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.morphix.app.overlay.IslandOverlayController
+import com.morphix.app.overlay.MorphixIslandPill
+import com.morphix.app.overlay.MorphixOverlayService
+import com.morphix.app.permissions.OverlayPermissionHelper
+import com.morphix.app.permissions.rememberOverlayPermissionState
+import com.morphix.app.settings.AnimationPreset
+import com.morphix.app.settings.IslandSettings
+import com.morphix.app.settings.IslandSettingsRepository
+import com.morphix.app.ui.theme.MorphixColors
+import com.morphix.app.ui.theme.MorphixThemeTokens
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+@Composable
+fun DashboardScreen(
+    onOpenPermissionScreen: () -> Unit = {},
+    onReplayOnboarding: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val spacing = MorphixThemeTokens.spacing
+    val scope = rememberCoroutineScope()
+    val settingsRepo = remember(context) { IslandSettingsRepository(context) }
+
+    val hasOverlayPermission by rememberOverlayPermissionState()
+    val isServiceRunning by MorphixOverlayService.isRunning.collectAsState()
+    val isShowing by IslandOverlayController.isShowing.collectAsState()
+    val cutoutInfo by IslandOverlayController.cutoutInfo.collectAsState()
+    val tapCount by IslandOverlayController.tapCount.collectAsState()
+    val lastTapTime by IslandOverlayController.lastTapTime.collectAsState()
+    val savedSettings by settingsRepo.settings.collectAsState(initial = IslandSettings.DEFAULT)
+
+    var previewExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(savedSettings) {
+        IslandOverlayController.applySettings(context, savedSettings)
+    }
+
+    fun updateSettings(newSettings: IslandSettings) {
+        val safe = newSettings.clamped()
+        IslandOverlayController.applySettings(context, safe)
+        scope.launch { settingsRepo.save(safe) }
+    }
+
+    var hasNotificationPermission by remember {
+        mutableStateOf(isNotificationPermissionGranted(context))
+    }
+    var showNotificationRationale by remember { mutableStateOf(false) }
+    var askedNotificationThisSession by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = isNotificationPermissionGranted(context)
+                if (!OverlayPermissionHelper.isGranted(context) && MorphixOverlayService.isRunning.value) {
+                    MorphixOverlayService.stop(context)
+                    scope.launch { settingsRepo.setIslandEnabled(false) }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = granted || isNotificationPermissionGranted(context)
+        askedNotificationThisSession = true
+        scope.launch { settingsRepo.setIslandEnabled(true) }
+        MorphixOverlayService.start(context)
+    }
+
+    fun toggleIslandService(enable: Boolean) {
+        if (!enable) {
+            scope.launch { settingsRepo.setIslandEnabled(false) }
+            MorphixOverlayService.stop(context)
+            return
+        }
+        if (!hasOverlayPermission) {
+            scope.launch { settingsRepo.setIslandEnabled(false) }
+            onOpenPermissionScreen()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !hasNotificationPermission &&
+            !askedNotificationThisSession
+        ) {
+            showNotificationRationale = true
+        } else {
+            scope.launch { settingsRepo.setIslandEnabled(true) }
+            MorphixOverlayService.start(context)
+        }
+    }
+
+    if (showNotificationRationale) {
+        AlertDialog(
+            onDismissRequest = { showNotificationRationale = false },
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            title = {
+                Text(
+                    text = "Optional Service Notification",
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = "Morphix runs a lightweight foreground service to keep the island visible. Allowing notifications lets Android show its status notification with a quick Stop button. If you deny this, the island still works normally.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showNotificationRationale = false
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            MorphixOverlayService.start(context)
+                        }
+                    }
+                ) {
+                    Text("Continue")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showNotificationRationale = false
+                        askedNotificationThisSession = true
+                        scope.launch { settingsRepo.setIslandEnabled(true) }
+                        MorphixOverlayService.start(context)
+                    }
+                ) {
+                    Text("Skip")
+                }
+            }
+        )
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(spacing.md)
+        ) {
+            // 1. Branding header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
+                    Text(
+                        text = "Morphix",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Beyond the Notch",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                StatusBadge(
+                    label = if (isServiceRunning && isShowing) "Active" else "Off",
+                    isPositive = isServiceRunning && isShowing
+                )
+            }
+
+            // 2. Live Preview (matches real island)
+            DashboardSectionCard(title = "Live Preview") {
+                val springSpec = IslandOverlayController.springSpecFor(savedSettings.animationPreset)
+                val compactCorner = savedSettings.cornerRadiusDp.coerceAtMost(savedSettings.heightDp / 2f)
+                val previewW by animateDpAsState(
+                    targetValue = if (previewExpanded) 280.dp else savedSettings.widthDp.dp,
+                    animationSpec = springSpec,
+                    label = "previewW"
+                )
+                val previewH by animateDpAsState(
+                    targetValue = if (previewExpanded) 120.dp else savedSettings.heightDp.dp,
+                    animationSpec = springSpec,
+                    label = "previewH"
+                )
+                val previewCorner by animateDpAsState(
+                    targetValue = if (previewExpanded) 28.dp else compactCorner.dp,
+                    animationSpec = springSpec,
+                    label = "previewCorner"
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (previewExpanded) 144.dp else 80.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(Color(0xFF070709))
+                        .padding(top = 12.dp),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(
+                        modifier = Modifier.offset(
+                            x = (savedSettings.offsetXdp * 0.5f).dp,
+                            y = (savedSettings.offsetYdp * 0.25f).coerceAtLeast(0f).dp
+                        )
+                    ) {
+                        MorphixIslandPill(
+                            width = previewW,
+                            height = previewH,
+                            cornerRadius = previewCorner,
+                            isWhitePill = savedSettings.isWhitePill,
+                            expanded = previewExpanded,
+                            title = "Morphix",
+                            subtitle = "Preview · Tap to ${if (previewExpanded) "collapse" else "expand"}",
+                            onTap = { previewExpanded = !previewExpanded }
+                        )
+                    }
+                }
+                Text(
+                    text = "Tap the preview above to test ${savedSettings.animationPreset.label.lowercase()} spring motion.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // 3. Master Enable Switch
+            DashboardSectionCard(title = "Island Service") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Enable Morphix Island",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isServiceRunning) {
+                                "Foreground service running (specialUse)"
+                            } else {
+                                "Off — toggle on to display the overlay"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = isServiceRunning,
+                        onCheckedChange = { toggleIslandService(it) }
+                    )
+                }
+            }
+
+            // 4. Permission Status
+            DashboardSectionCard(title = "Permissions") {
+                PermissionRow(
+                    title = "Display over other apps",
+                    status = if (hasOverlayPermission) "Granted" else "Required",
+                    isPositive = hasOverlayPermission
+                )
+                PermissionRow(
+                    title = "Service notification",
+                    status = if (hasNotificationPermission) "Granted" else "Optional",
+                    isPositive = hasNotificationPermission
+                )
+                Spacer(modifier = Modifier.height(spacing.xxs))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                ) {
+                    if (!hasOverlayPermission) {
+                        Button(
+                            onClick = { OverlayPermissionHelper.openSettings(context) },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Grant Overlay")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onOpenPermissionScreen,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Permission Details")
+                    }
+                }
+            }
+
+            // 5. Customization & Camera Alignment
+            DashboardSectionCard(
+                title = "Customization & Camera Alignment",
+                trailingAction = {
+                    TextButton(onClick = {
+                        updateSettings(
+                            IslandSettings.DEFAULT.copy(
+                                hasCompletedOnboarding = savedSettings.hasCompletedOnboarding,
+                                isIslandEnabled = savedSettings.isIslandEnabled
+                            )
+                        )
+                    }) {
+                        Text("Reset")
+                    }
+                }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Detected cutout",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = cutoutInfo?.type?.name ?: "Start island to detect",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                ) {
+                    val isBlack = !savedSettings.isWhitePill
+                    if (isBlack) {
+                        Button(
+                            onClick = { updateSettings(savedSettings.copy(isWhitePill = false)) },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Black Pill")
+                        }
+                        OutlinedButton(
+                            onClick = { updateSettings(savedSettings.copy(isWhitePill = true)) },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("White Pill")
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { updateSettings(savedSettings.copy(isWhitePill = false)) },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Black Pill")
+                        }
+                        Button(
+                            onClick = { updateSettings(savedSettings.copy(isWhitePill = true)) },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("White Pill")
+                        }
+                    }
+                }
+
+                SettingSlider(
+                    label = "X Offset",
+                    value = savedSettings.offsetXdp,
+                    valueRange = IslandSettings.MIN_OFFSET_X_DP..IslandSettings.MAX_OFFSET_X_DP,
+                    unit = "dp",
+                    onValueChange = { updateSettings(savedSettings.copy(offsetXdp = it)) }
+                )
+                SettingSlider(
+                    label = "Y Offset",
+                    value = savedSettings.offsetYdp,
+                    valueRange = IslandSettings.MIN_OFFSET_Y_DP..IslandSettings.MAX_OFFSET_Y_DP,
+                    unit = "dp",
+                    onValueChange = { updateSettings(savedSettings.copy(offsetYdp = it)) }
+                )
+                SettingSlider(
+                    label = "Width",
+                    value = savedSettings.widthDp,
+                    valueRange = IslandSettings.MIN_WIDTH_DP..IslandSettings.MAX_WIDTH_DP,
+                    unit = "dp",
+                    onValueChange = { updateSettings(savedSettings.copy(widthDp = it)) }
+                )
+                SettingSlider(
+                    label = "Height",
+                    value = savedSettings.heightDp,
+                    valueRange = IslandSettings.MIN_HEIGHT_DP..IslandSettings.MAX_HEIGHT_DP,
+                    unit = "dp",
+                    onValueChange = { updateSettings(savedSettings.copy(heightDp = it)) }
+                )
+                SettingSlider(
+                    label = "Corner Radius",
+                    value = savedSettings.cornerRadiusDp,
+                    valueRange = IslandSettings.MIN_CORNER_RADIUS_DP..IslandSettings.MAX_CORNER_RADIUS_DP,
+                    unit = "dp",
+                    onValueChange = { updateSettings(savedSettings.copy(cornerRadiusDp = it)) }
+                )
+            }
+
+            // 6. Animation Settings
+            DashboardSectionCard(title = "Animation Settings") {
+                Text(
+                    text = "Spring feel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+                ) {
+                    AnimationPreset.entries.forEach { preset ->
+                        val selected = savedSettings.animationPreset == preset
+                        if (selected) {
+                            Button(
+                                onClick = { updateSettings(savedSettings.copy(animationPreset = preset)) },
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(preset.label)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { updateSettings(savedSettings.copy(animationPreset = preset)) },
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(preset.label)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 7. Feature Status
+            DashboardSectionCard(title = "Feature Status") {
+                FeatureStatusRow("Overlay & Cutout Engine", "Ready", ready = true)
+                FeatureStatusRow("Battery & Charging", "Coming later", ready = false)
+                FeatureStatusRow("Timer & Stopwatch", "Coming later", ready = false)
+                FeatureStatusRow("Music Controls", "Coming later", ready = false)
+                FeatureStatusRow("Notifications", "Coming later", ready = false)
+                FeatureStatusRow("Bluetooth Devices", "Coming later", ready = false)
+                FeatureStatusRow("Privacy & Priority Engine", "Coming later", ready = false)
+            }
+
+            // 8. Settings & Diagnostics
+            DashboardSectionCard(title = "Settings & Diagnostics") {
+                Text(
+                    text = "Overlay taps logged: $tapCount",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Last tap: ${lastTapTime ?: "None yet"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(spacing.xxs))
+                OutlinedButton(
+                    onClick = {
+                        updateSettings(
+                            IslandSettings.DEFAULT.copy(
+                                hasCompletedOnboarding = savedSettings.hasCompletedOnboarding,
+                                isIslandEnabled = savedSettings.isIslandEnabled
+                            )
+                        )
+                    },
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Reset All Preferences")
+                }
+                TextButton(
+                    onClick = onReplayOnboarding,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Replay Onboarding")
+                }
+            }
+
+            // 9. About
+            DashboardSectionCard(title = "About") {
+                Text(
+                    text = "Morphix v0.1.0",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Open-source (MIT) · No internet permission, no tracking, no ads, and no Accessibility Service.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardSectionCard(
+    title: String,
+    trailingAction: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val spacing = MorphixThemeTokens.spacing
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(
+            modifier = Modifier.padding(spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.xs)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                trailingAction?.invoke()
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun StatusBadge(
+    label: String,
+    isPositive: Boolean
+) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            if (isPositive) MorphixColors.Positive else MaterialTheme.colorScheme.outline
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (isPositive) MorphixColors.Positive else MorphixColors.TextMuted)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    title: String,
+    status: String,
+    isPositive: Boolean
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = status,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (isPositive) MorphixColors.Positive else MorphixColors.Warning
+        )
+    }
+}
+
+@Composable
+private fun FeatureStatusRow(
+    name: String,
+    status: String,
+    ready: Boolean
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = status,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (ready) MorphixColors.Positive else MorphixColors.TextMuted
+        )
+    }
+}
+
+@Composable
+private fun SettingSlider(
+    label: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    unit: String,
+    onValueChange: (Float) -> Unit
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "${value.roundToInt()} $unit",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = { onValueChange(it.roundToInt().toFloat()) },
+            valueRange = valueRange
+        )
+    }
+}
+
+private fun isNotificationPermissionGranted(context: android.content.Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    } else {
+        true
+    }
+}
