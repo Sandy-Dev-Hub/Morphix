@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.morphix.app.Step0SanityTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-08T13:43:10" hostname="DESKTOP-5D71IVG" time="0.012">
-  <properties/>
-  <testcase name="initialTapCountIsZero" classname="com.morphix.app.Step0SanityTest" time="0.012"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>
