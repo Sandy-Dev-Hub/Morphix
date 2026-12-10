@@ -1,6 +1,5 @@
 package com.morphix.app.ui
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,8 +35,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.morphix.app.overlay.IslandOverlayController
+import com.morphix.app.overlay.IslandGeometry
+import com.morphix.app.overlay.IslandMotionConfig
 import com.morphix.app.overlay.MorphixIslandPill
+import com.morphix.app.overlay.cornerAsDp
+import com.morphix.app.overlay.heightAsDp
+import com.morphix.app.overlay.interpolateIslandGeometry
+import com.morphix.app.overlay.rememberIslandMorphProgress
+import com.morphix.app.overlay.widthAsDp
 import com.morphix.app.permissions.OverlayPermissionHelper
 import com.morphix.app.permissions.rememberOverlayPermissionState
 import com.morphix.app.settings.AnimationPreset
@@ -66,21 +71,14 @@ fun OnboardingScreen(
         }
     }
 
-    val springSpec = IslandOverlayController.springSpecFor(AnimationPreset.BALANCED)
-    val previewW by animateDpAsState(
-        targetValue = if (previewExpanded) 280.dp else 126.dp,
-        animationSpec = springSpec,
-        label = "onboardingPreviewW"
+    val previewProgress = rememberIslandMorphProgress(
+        targetExpanded = previewExpanded,
+        motionConfig = IslandMotionConfig.fromPreset(AnimationPreset.BALANCED)
     )
-    val previewH by animateDpAsState(
-        targetValue = if (previewExpanded) 116.dp else 34.dp,
-        animationSpec = springSpec,
-        label = "onboardingPreviewH"
-    )
-    val previewCorner by animateDpAsState(
-        targetValue = if (previewExpanded) 28.dp else 17.dp,
-        animationSpec = springSpec,
-        label = "onboardingPreviewCorner"
+    val previewGeo = interpolateIslandGeometry(
+        compact = IslandGeometry(126f, 34f, 17f),
+        expanded = IslandGeometry(280f, 116f, 28f),
+        progress = previewProgress.value
     )
 
     Scaffold(
@@ -130,11 +128,11 @@ fun OnboardingScreen(
                             contentAlignment = Alignment.TopCenter
                         ) {
                             MorphixIslandPill(
-                                width = previewW,
-                                height = previewH,
-                                cornerRadius = previewCorner,
+                                width = previewGeo.widthAsDp(),
+                                height = previewGeo.heightAsDp(),
+                                cornerRadius = previewGeo.cornerAsDp(),
+                                morphProgress = previewProgress.value,
                                 isWhitePill = false,
-                                expanded = previewExpanded,
                                 title = "Morphix",
                                 subtitle = "Adaptive · Private · Open Source",
                                 onTap = {

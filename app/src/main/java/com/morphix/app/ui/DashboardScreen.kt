@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,9 +53,18 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.morphix.app.overlay.IslandGeometry
+import com.morphix.app.overlay.IslandGestureRules
+import com.morphix.app.overlay.IslandMotionConfig
 import com.morphix.app.overlay.IslandOverlayController
+import com.morphix.app.overlay.IslandSwipeOutcome
 import com.morphix.app.overlay.MorphixIslandPill
 import com.morphix.app.overlay.MorphixOverlayService
+import com.morphix.app.overlay.cornerAsDp
+import com.morphix.app.overlay.heightAsDp
+import com.morphix.app.overlay.interpolateIslandGeometry
+import com.morphix.app.overlay.rememberIslandMorphProgress
+import com.morphix.app.overlay.widthAsDp
 import com.morphix.app.permissions.OverlayPermissionHelper
 import com.morphix.app.permissions.rememberOverlayPermissionState
 import com.morphix.app.settings.AnimationPreset
@@ -82,10 +90,13 @@ fun DashboardScreen(
     val isShowing by IslandOverlayController.isShowing.collectAsState()
     val cutoutInfo by IslandOverlayController.cutoutInfo.collectAsState()
     val tapCount by IslandOverlayController.tapCount.collectAsState()
+    val longPressCount by IslandOverlayController.longPressCount.collectAsState()
     val lastTapTime by IslandOverlayController.lastTapTime.collectAsState()
+    val lastSwipeAction by IslandOverlayController.lastSwipeAction.collectAsState()
     val savedSettings by settingsRepo.settings.collectAsState(initial = IslandSettings.DEFAULT)
 
     var previewExpanded by remember { mutableStateOf(false) }
+    var previewShowActions by remember { mutableStateOf(false) }
 
     LaunchedEffect(savedSettings) {
         IslandOverlayController.applySettings(context, savedSettings)
@@ -233,22 +244,15 @@ fun DashboardScreen(
 
             // 2. Live Preview (matches real island)
             DashboardSectionCard(title = "Live Preview") {
-                val springSpec = IslandOverlayController.springSpecFor(savedSettings.animationPreset)
                 val compactCorner = savedSettings.cornerRadiusDp.coerceAtMost(savedSettings.heightDp / 2f)
-                val previewW by animateDpAsState(
-                    targetValue = if (previewExpanded) 280.dp else savedSettings.widthDp.dp,
-                    animationSpec = springSpec,
-                    label = "previewW"
+                val previewProgress = rememberIslandMorphProgress(
+                    targetExpanded = previewExpanded,
+                    motionConfig = savedSettings.motionConfig()
                 )
-                val previewH by animateDpAsState(
-                    targetValue = if (previewExpanded) 120.dp else savedSettings.heightDp.dp,
-                    animationSpec = springSpec,
-                    label = "previewH"
-                )
-                val previewCorner by animateDpAsState(
-                    targetValue = if (previewExpanded) 28.dp else compactCorner.dp,
-                    animationSpec = springSpec,
-                    label = "previewCorner"
+                val previewGeo = interpolateIslandGeometry(
+                    compact = IslandGeometry(savedSettings.widthDp, savedSettings.heightDp, compactCorner),
+                    expanded = IslandGeometry(280f, 120f, 28f),
+                    progress = previewProgress.value
                 )
 
                 Box(
@@ -267,14 +271,44 @@ fun DashboardScreen(
                         )
                     ) {
                         MorphixIslandPill(
-                            width = previewW,
-                            height = previewH,
-                            cornerRadius = previewCorner,
+                            width = previewGeo.widthAsDp(),
+                            height = previewGeo.heightAsDp(),
+                            cornerRadius = previewGeo.cornerAsDp(),
+                            morphProgress = previewProgress.value,
                             isWhitePill = savedSettings.isWhitePill,
-                            expanded = previewExpanded,
                             title = "Morphix",
-                            subtitle = "Preview · Tap to ${if (previewExpanded) "collapse" else "expand"}",
-                            onTap = { previewExpanded = !previewExpanded }
+                            subtitle = "Preview · Tap or long-press",
+                            showActions = previewShowActions,
+                            onTap = {
+                                previewExpanded = !previewExpanded
+                                if (!previewExpanded) previewShowActions = false
+                            },
+                            onLongPress = {
+                                previewExpanded = true
+                                previewShowActions = true
+                            },
+                            onSwipe = { dx, dy, threshold ->
+                                val outcome = IslandGestureRules.evaluateSwipe(
+                                    totalDragXPx = dx,
+                                    totalDragYPx = dy,
+                                    thresholdPx = threshold,
+                                    isExpanded = previewExpanded,
+                                    activityCount = 1
+                                )
+                                when (outcome) {
+                                    IslandSwipeOutcome.Expand -> previewExpanded = true
+                                    IslandSwipeOutcome.Collapse,
+                                    IslandSwipeOutcome.Dismiss -> {
+                                        previewExpanded = false
+                                        previewShowActions = false
+                                    }
+                                    else -> Unit
+                                }
+                            },
+                            onCollapse = {
+                                previewExpanded = false
+                                previewShowActions = false
+                            }
                         )
                     }
                 }
@@ -465,7 +499,7 @@ fun DashboardScreen(
             // 6. Animation Settings
             DashboardSectionCard(title = "Animation Settings") {
                 Text(
-                    text = "Spring feel",
+                    text = "Spring preset",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -475,9 +509,19 @@ fun DashboardScreen(
                 ) {
                     AnimationPreset.entries.forEach { preset ->
                         val selected = savedSettings.animationPreset == preset
+                        val applyPreset = {
+                            val presetMotion = IslandMotionConfig.fromPreset(preset)
+                            updateSettings(
+                                savedSettings.copy(
+                                    animationPreset = preset,
+                                    motionStiffness = presetMotion.stiffness,
+                                    motionDamping = presetMotion.dampingRatio
+                                )
+                            )
+                        }
                         if (selected) {
                             Button(
-                                onClick = { updateSettings(savedSettings.copy(animationPreset = preset)) },
+                                onClick = applyPreset,
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -485,7 +529,7 @@ fun DashboardScreen(
                             }
                         } else {
                             OutlinedButton(
-                                onClick = { updateSettings(savedSettings.copy(animationPreset = preset)) },
+                                onClick = applyPreset,
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -493,6 +537,38 @@ fun DashboardScreen(
                             }
                         }
                     }
+                }
+                SettingSlider(
+                    label = "Stiffness",
+                    value = savedSettings.motionStiffness,
+                    valueRange = IslandMotionConfig.MIN_STIFFNESS..IslandMotionConfig.MAX_STIFFNESS,
+                    unit = "",
+                    onValueChange = { updateSettings(savedSettings.copy(motionStiffness = it)) }
+                )
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Damping",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = String.format(java.util.Locale.US, "%.2f", savedSettings.motionDamping),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Slider(
+                        value = savedSettings.motionDamping,
+                        onValueChange = {
+                            val rounded = (it * 20f).roundToInt() / 20f
+                            updateSettings(savedSettings.copy(motionDamping = rounded))
+                        },
+                        valueRange = IslandMotionConfig.MIN_DAMPING_RATIO..IslandMotionConfig.MAX_DAMPING_RATIO
+                    )
                 }
             }
 
@@ -515,7 +591,17 @@ fun DashboardScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
+                    text = "Overlay long-presses: $longPressCount",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
                     text = "Last tap: ${lastTapTime ?: "None yet"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Last swipe: ${lastSwipeAction ?: "None yet"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

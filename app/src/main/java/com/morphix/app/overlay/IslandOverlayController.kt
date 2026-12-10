@@ -2,6 +2,7 @@ package com.morphix.app.overlay
 
 import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
@@ -9,23 +10,19 @@ import android.util.Log
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.WindowManager
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,17 +36,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.morphix.app.MainActivity
 import com.morphix.app.island.ActivityCategory
 import com.morphix.app.island.IslandActivity
 import com.morphix.app.island.IslandState
@@ -64,6 +70,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -84,20 +91,8 @@ object IslandOverlayController {
     private const val EXPANDED_WINDOW_WIDTH_DP = 352
     private const val EXPANDED_WINDOW_HEIGHT_DP = 168
 
-    fun springSpecFor(preset: AnimationPreset) = when (preset) {
-        AnimationPreset.SNAPPY -> spring<Dp>(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        )
-        AnimationPreset.BALANCED -> spring<Dp>(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        )
-        AnimationPreset.GENTLE -> spring<Dp>(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessLow
-        )
-    }
+    fun springSpecFor(preset: AnimationPreset) =
+        IslandMotionConfig.fromPreset(preset).springSpec<Dp>()
 
     enum class PillColor { BLACK, WHITE }
 
@@ -125,6 +120,9 @@ object IslandOverlayController {
     private val _isExpanded = MutableStateFlow(false)
     val isExpanded: StateFlow<Boolean> = _isExpanded.asStateFlow()
 
+    private val _showExpandedActions = MutableStateFlow(false)
+    val showExpandedActions: StateFlow<Boolean> = _showExpandedActions.asStateFlow()
+
     private val _cutoutInfo = MutableStateFlow<CutoutInfo?>(null)
     val cutoutInfo: StateFlow<CutoutInfo?> = _cutoutInfo.asStateFlow()
 
@@ -134,8 +132,17 @@ object IslandOverlayController {
     private val _tapCount = MutableStateFlow(0)
     val tapCount: StateFlow<Int> = _tapCount.asStateFlow()
 
+    private val _longPressCount = MutableStateFlow(0)
+    val longPressCount: StateFlow<Int> = _longPressCount.asStateFlow()
+
     private val _lastTapTime = MutableStateFlow<String?>(null)
     val lastTapTime: StateFlow<String?> = _lastTapTime.asStateFlow()
+
+    private val _lastSwipeAction = MutableStateFlow<String?>(null)
+    val lastSwipeAction: StateFlow<String?> = _lastSwipeAction.asStateFlow()
+
+    private val _activities = MutableStateFlow(listOf(defaultActivity))
+    private val _activeIndex = MutableStateFlow(0)
 
     fun show(context: Context): Boolean {
         if (!OverlayPermissionHelper.isGranted(context)) {
@@ -163,7 +170,10 @@ object IslandOverlayController {
         }
 
         _isExpanded.value = false
+        _showExpandedActions.value = false
         isWindowExpanded = false
+        _activities.value = listOf(defaultActivity)
+        _activeIndex.value = 0
         stateManager.show()
         stateManager.presentActivity(defaultActivity)
 
@@ -174,6 +184,13 @@ object IslandOverlayController {
                 MorphixTheme {
                     ComposeIslandContent(
                         onTap = { onIslandTap(appContext) },
+                        onLongPress = { onIslandLongPress(appContext) },
+                        onSwipe = { dx, dy, thresholdPx ->
+                            onIslandSwipe(appContext, dx, dy, thresholdPx)
+                        },
+                        onOpenApp = { openMainApp(appContext) },
+                        onCollapse = { collapseFromAction(appContext) },
+                        onStopService = { MorphixOverlayService.stop(appContext) },
                         onRequestWindowExpanded = { expanded ->
                             updateWindowSize(appContext, expanded)
                         }
@@ -275,10 +292,21 @@ object IslandOverlayController {
             }
             stateManager.expand()
         } else {
+            _showExpandedActions.value = false
             stateManager.collapse()
         }
         _isExpanded.value = nextExpanded
         return nextExpanded
+    }
+
+    fun expandWithActions() {
+        if (stateManager.state.value is IslandState.Idle) {
+            stateManager.presentActivity(defaultActivity)
+        }
+        stateManager.expand()
+        _isExpanded.value = true
+        _showExpandedActions.value = true
+        _longPressCount.value = _longPressCount.value + 1
     }
 
     private fun onIslandTap(appContext: Context) {
@@ -294,6 +322,86 @@ object IslandOverlayController {
         }
         toggleExpanded()
         Log.d(TAG, "Compose island tapped! count=$newCount expanded=$nextExpanded at $timestamp")
+    }
+
+    private fun onIslandLongPress(appContext: Context) {
+        updateWindowSize(appContext, expanded = true)
+        expandWithActions()
+        Log.d(TAG, "Compose island long-pressed! count=${_longPressCount.value} (tapCount=${_tapCount.value})")
+    }
+
+    private fun onIslandSwipe(
+        appContext: Context,
+        totalDxPx: Float,
+        totalDyPx: Float,
+        thresholdPx: Float
+    ) {
+        val currentCount = if (stateManager.state.value is IslandState.Idle) 0 else _activities.value.size
+        val outcome = IslandGestureRules.evaluateSwipe(
+            totalDragXPx = totalDxPx,
+            totalDragYPx = totalDyPx,
+            thresholdPx = thresholdPx,
+            isExpanded = _isExpanded.value,
+            activityCount = currentCount
+        )
+        applySwipeOutcome(appContext, outcome)
+    }
+
+    fun applySwipeOutcome(appContext: Context?, outcome: IslandSwipeOutcome) {
+        when (outcome) {
+            IslandSwipeOutcome.None -> Unit
+            IslandSwipeOutcome.Expand -> {
+                if (!_isExpanded.value) {
+                    if (appContext != null) updateWindowSize(appContext, expanded = true)
+                    toggleExpanded()
+                }
+                _lastSwipeAction.value = "Expand"
+            }
+            IslandSwipeOutcome.Collapse -> {
+                if (_isExpanded.value) {
+                    _showExpandedActions.value = false
+                    toggleExpanded()
+                }
+                _lastSwipeAction.value = "Collapse"
+            }
+            IslandSwipeOutcome.Dismiss -> {
+                _showExpandedActions.value = false
+                _isExpanded.value = false
+                stateManager.clearActivity()
+                _lastSwipeAction.value = "Dismiss"
+            }
+            is IslandSwipeOutcome.SwitchActivity -> {
+                val list = _activities.value
+                if (list.isNotEmpty()) {
+                    val nextIndex = IslandGestureRules.resolveActivityIndex(
+                        currentIndex = _activeIndex.value,
+                        delta = outcome.delta,
+                        count = list.size
+                    )
+                    _activeIndex.value = nextIndex
+                    stateManager.presentActivity(list[nextIndex])
+                }
+                _lastSwipeAction.value = if (outcome.delta > 0) "Next Activity" else "Previous Activity"
+            }
+        }
+        if (outcome != IslandSwipeOutcome.None) {
+            Log.d(TAG, "Swipe handled: ${_lastSwipeAction.value}")
+        }
+    }
+
+    private fun collapseFromAction(appContext: Context) {
+        _showExpandedActions.value = false
+        if (_isExpanded.value) {
+            toggleExpanded()
+        }
+    }
+
+    private fun openMainApp(appContext: Context) {
+        val intent = Intent(appContext, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        runCatching { appContext.startActivity(intent) }
+        collapseFromAction(appContext)
     }
 
     private fun updateWindowSize(context: Context, expanded: Boolean) {
@@ -460,6 +568,7 @@ object IslandOverlayController {
             lifecycleOwner = null
             isWindowExpanded = false
             _isExpanded.value = false
+            _showExpandedActions.value = false
             _isShowing.value = false
             stateManager.hide()
             Log.d(TAG, "Compose overlay removed")
@@ -469,12 +578,21 @@ object IslandOverlayController {
     @Composable
     private fun ComposeIslandContent(
         onTap: () -> Unit,
+        onLongPress: () -> Unit,
+        onSwipe: (Float, Float, Float) -> Unit,
+        onOpenApp: () -> Unit,
+        onCollapse: () -> Unit,
+        onStopService: () -> Unit,
         onRequestWindowExpanded: (Boolean) -> Unit
     ) {
         val pillColor by pillColor.collectAsState()
         val islandState by stateManager.state.collectAsState()
         val targetExpanded by isExpanded.collectAsState()
+        val showActions by showExpandedActions.collectAsState()
         val currentSettings by settings.collectAsState()
+        val activities by _activities.collectAsState()
+        val activeIndex by _activeIndex.collectAsState()
+        val activeActivity = activities.getOrNull(activeIndex) ?: defaultActivity
 
         if (islandState is IslandState.Hidden) return
 
@@ -482,34 +600,26 @@ object IslandOverlayController {
         val compactHeightDp = currentSettings.heightDp
         val compactCornerDp = currentSettings.cornerRadiusDp.coerceAtMost(compactHeightDp / 2f)
 
-        val springSpec = springSpecFor(currentSettings.animationPreset)
+        val compactGeo = IslandGeometry(compactWidthDp, compactHeightDp, compactCornerDp)
+        val expandedGeo = IslandGeometry(
+            EXPANDED_WIDTH_DP.toFloat(),
+            EXPANDED_HEIGHT_DP.toFloat(),
+            EXPANDED_CORNER_DP.toFloat()
+        )
+        val morphProgress = rememberIslandMorphProgress(
+            targetExpanded = targetExpanded,
+            motionConfig = currentSettings.motionConfig()
+        )
+        val currentGeo = interpolateIslandGeometry(compactGeo, expandedGeo, morphProgress.value)
 
-        val animatedWidth by animateDpAsState(
-            targetValue = if (targetExpanded) EXPANDED_WIDTH_DP.dp else compactWidthDp.dp,
-            animationSpec = springSpec,
-            label = "islandWidth"
-        )
-        val animatedHeight by animateDpAsState(
-            targetValue = if (targetExpanded) EXPANDED_HEIGHT_DP.dp else compactHeightDp.dp,
-            animationSpec = springSpec,
-            label = "islandHeight"
-        )
-        val animatedCorner by animateDpAsState(
-            targetValue = if (targetExpanded) EXPANDED_CORNER_DP.dp else compactCornerDp.dp,
-            animationSpec = springSpec,
-            label = "islandCorner"
-        )
-
-        // Shrink the WindowManager window only AFTER the collapse animation settles and frames commit.
+        // Shrink the WindowManager window only AFTER the collapse morph settles and frames commit.
         // If the user taps again during collapse, this effect cancels and keeps the window large.
         LaunchedEffect(targetExpanded, compactWidthDp, compactHeightDp) {
             if (targetExpanded) {
                 onRequestWindowExpanded(true)
             } else {
-                snapshotFlow { animatedWidth to animatedHeight }
-                    .first { (w, h) ->
-                        w == compactWidthDp.dp && h == compactHeightDp.dp
-                    }
+                snapshotFlow { morphProgress.value to morphProgress.isRunning }
+                    .first { (v, running) -> v == 0f && !running }
                 withFrameNanos { }
                 delay(32)
                 onRequestWindowExpanded(false)
@@ -517,71 +627,160 @@ object IslandOverlayController {
         }
 
         val isBlack = pillColor == PillColor.BLACK
+        val isIdle = islandState is IslandState.Idle
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
         ) {
             MorphixIslandPill(
-                width = animatedWidth,
-                height = animatedHeight,
-                cornerRadius = animatedCorner,
+                width = currentGeo.widthAsDp(),
+                height = currentGeo.heightAsDp(),
+                cornerRadius = currentGeo.cornerAsDp(),
+                morphProgress = morphProgress.value,
                 isWhitePill = !isBlack,
-                expanded = targetExpanded,
-                title = defaultActivity.title,
-                subtitle = defaultActivity.subtitle.orEmpty(),
-                onTap = onTap
+                title = if (isIdle) "Morphix" else activeActivity.title,
+                subtitle = if (isIdle) "Dismissed · Tap to wake" else activeActivity.subtitle.orEmpty(),
+                showActions = showActions,
+                onTap = onTap,
+                onLongPress = onLongPress,
+                onSwipe = onSwipe,
+                onOpenApp = onOpenApp,
+                onCollapse = onCollapse,
+                onStop = onStopService
             )
         }
     }
 }
 
 /**
- * Shared island composable used by both the real WindowManager overlay and the Dashboard live preview.
+ * Shared island composable used by both the real WindowManager overlay and in-app previews.
+ * Content fade and scale are driven directly by [morphProgress] so they stay synchronized with the shape.
  */
 @Composable
 fun MorphixIslandPill(
     width: Dp,
     height: Dp,
     cornerRadius: Dp,
+    morphProgress: Float,
     isWhitePill: Boolean,
-    expanded: Boolean,
     title: String = "Morphix",
     subtitle: String = "Island active · Tap to collapse",
-    onTap: () -> Unit = {}
+    showActions: Boolean = false,
+    onTap: () -> Unit = {},
+    onLongPress: () -> Unit = {},
+    onSwipe: (totalDxPx: Float, totalDyPx: Float, thresholdPx: Float) -> Unit = { _, _, _ -> },
+    onOpenApp: () -> Unit = {},
+    onCollapse: () -> Unit = {},
+    onStop: () -> Unit = {}
 ) {
     val containerColor = if (isWhitePill) Color.White else Color.Black
     val contentColor = if (isWhitePill) Color(0xFF111113) else MorphixColors.TextPrimary
     val secondaryColor = if (isWhitePill) Color(0xFF52525B) else MorphixColors.TextSecondary
     val borderColor = if (isWhitePill) Color(0xFFD4D4D8) else MorphixColors.SurfaceBorder
+    val actionSurfaceColor = if (isWhitePill) Color(0xFFE4E4E7) else MorphixColors.SurfaceElevated
+    val choreography = calculateContentChoreography(morphProgress)
+
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val maxDragPx = with(density) { 16.dp.toPx() }
+    val swipeThresholdPx = with(density) { IslandGestureRules.DEFAULT_THRESHOLD_DP.dp.toPx() }
+    val dragOffsetX = remember { Animatable(0f) }
+    val dragOffsetY = remember { Animatable(0f) }
+    var totalDx by remember { mutableFloatStateOf(0f) }
+    var totalDy by remember { mutableFloatStateOf(0f) }
 
     val shape = RoundedCornerShape(cornerRadius)
     Surface(
         modifier = Modifier
             .width(width)
             .height(height)
+            .graphicsLayer {
+                translationX = dragOffsetX.value
+                translationY = dragOffsetY.value
+            }
             .clip(shape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onTap
-            ),
+            .pointerInput(onTap, onLongPress) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onLongPress = { onLongPress() }
+                )
+            }
+            .pointerInput(onSwipe, maxDragPx, swipeThresholdPx) {
+                detectDragGestures(
+                    onDragStart = {
+                        totalDx = 0f
+                        totalDy = 0f
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        totalDx += dragAmount.x
+                        totalDy += dragAmount.y
+                        scope.launch {
+                            dragOffsetX.snapTo((totalDx * 0.25f).coerceIn(-maxDragPx, maxDragPx))
+                            dragOffsetY.snapTo((totalDy * 0.25f).coerceIn(-maxDragPx, maxDragPx))
+                        }
+                    },
+                    onDragEnd = {
+                        val finalDx = totalDx
+                        val finalDy = totalDy
+                        onSwipe(finalDx, finalDy, swipeThresholdPx)
+                        scope.launch {
+                            dragOffsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                        }
+                        scope.launch {
+                            dragOffsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            dragOffsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                        }
+                        scope.launch {
+                            dragOffsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                        }
+                    }
+                )
+            },
         shape = shape,
         color = containerColor,
         border = BorderStroke(1.dp, borderColor)
     ) {
-        AnimatedContent(
-            targetState = expanded,
-            transitionSpec = {
-                fadeIn(animationSpec = tween(160)) togetherWith
-                    fadeOut(animationSpec = tween(100))
-            },
-            label = "islandContent"
-        ) { isExpandedState ->
-            if (isExpandedState) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds()
+        ) {
+            if (choreography.compactAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp)
+                        .graphicsLayer {
+                            alpha = choreography.compactAlpha
+                            scaleX = choreography.compactScale
+                            scaleY = choreography.compactScale
+                        },
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(MorphixColors.Accent)
+                    )
+                }
+            }
+
+            if (choreography.expandedAlpha > 0.01f) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .graphicsLayer {
+                            alpha = choreography.expandedAlpha
+                            scaleX = choreography.expandedScale
+                            scaleY = choreography.expandedScale
+                        },
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
@@ -597,37 +796,88 @@ fun MorphixIslandPill(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleLarge,
-                            color = contentColor
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Beyond the Notch",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = contentColor
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = secondaryColor
-                        )
+                        if (showActions) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IslandActionChip(
+                                    label = "Open App",
+                                    backgroundColor = actionSurfaceColor,
+                                    contentColor = contentColor,
+                                    onClick = onOpenApp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IslandActionChip(
+                                    label = "Collapse",
+                                    backgroundColor = actionSurfaceColor,
+                                    contentColor = contentColor,
+                                    onClick = onCollapse,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IslandActionChip(
+                                    label = "Stop",
+                                    backgroundColor = MorphixColors.Negative.copy(alpha = 0.2f),
+                                    contentColor = MorphixColors.Negative,
+                                    onClick = onStop,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "Beyond the Notch",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = contentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = secondaryColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(MorphixColors.Accent)
-                    )
-                }
             }
+        }
+    }
+}
+
+@Composable
+private fun IslandActionChip(
+    label: String,
+    backgroundColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .pointerInput(onClick) {
+                detectTapGestures(onTap = { onClick() })
+            },
+        shape = RoundedCornerShape(10.dp),
+        color = backgroundColor
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

@@ -39,4 +39,34 @@ class IslandOverlayToggleTest {
         assertTrue(manager.state.value is IslandState.Compact)
         manager.hide()
     }
+
+    @Test
+    fun longPressExpandsWithActionsWithoutIncrementingTapCount() {
+        val manager = IslandOverlayController.stateManager
+        manager.hide()
+        manager.show()
+        manager.presentActivity(
+            IslandActivity(
+                id = "test",
+                category = ActivityCategory.ASSISTANT,
+                title = "Morphix"
+            )
+        )
+
+        val tapsBefore = IslandOverlayController.tapCount.value
+        val longPressesBefore = IslandOverlayController.longPressCount.value
+
+        IslandOverlayController.expandWithActions()
+
+        assertTrue(IslandOverlayController.isExpanded.value)
+        assertTrue(IslandOverlayController.showExpandedActions.value)
+        assertTrue(manager.state.value is IslandState.Expanded)
+        assertEquals(tapsBefore, IslandOverlayController.tapCount.value)
+        assertEquals(longPressesBefore + 1, IslandOverlayController.longPressCount.value)
+
+        // Collapsing resets showExpandedActions
+        IslandOverlayController.toggleExpanded()
+        assertFalse(IslandOverlayController.showExpandedActions.value)
+        manager.hide()
+    }
 }

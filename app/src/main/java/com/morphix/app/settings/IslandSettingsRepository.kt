@@ -30,6 +30,10 @@ class IslandSettingsRepository(private val context: Context) {
             animationPreset = prefs[KEY_ANIMATION_PRESET]
                 ?.let { name -> AnimationPreset.entries.firstOrNull { it.name == name } }
                 ?: IslandSettings.DEFAULT.animationPreset,
+            motionStiffness = prefs[KEY_MOTION_STIFFNESS]
+                ?: IslandSettings.DEFAULT.motionStiffness,
+            motionDamping = prefs[KEY_MOTION_DAMPING]
+                ?: IslandSettings.DEFAULT.motionDamping,
             hasCompletedOnboarding = prefs[KEY_ONBOARDING_COMPLETED]
                 ?: IslandSettings.DEFAULT.hasCompletedOnboarding,
             isIslandEnabled = prefs[KEY_ISLAND_ENABLED]
@@ -47,6 +51,8 @@ class IslandSettingsRepository(private val context: Context) {
             prefs[KEY_CORNER_RADIUS] = safe.cornerRadiusDp
             prefs[KEY_IS_WHITE_PILL] = safe.isWhitePill
             prefs[KEY_ANIMATION_PRESET] = safe.animationPreset.name
+            prefs[KEY_MOTION_STIFFNESS] = safe.motionStiffness
+            prefs[KEY_MOTION_DAMPING] = safe.motionDamping
             prefs[KEY_ONBOARDING_COMPLETED] = safe.hasCompletedOnboarding
             prefs[KEY_ISLAND_ENABLED] = safe.isIslandEnabled
         }
@@ -75,6 +81,8 @@ class IslandSettingsRepository(private val context: Context) {
             prefs[KEY_CORNER_RADIUS] = defaults.cornerRadiusDp
             prefs[KEY_IS_WHITE_PILL] = defaults.isWhitePill
             prefs[KEY_ANIMATION_PRESET] = defaults.animationPreset.name
+            prefs[KEY_MOTION_STIFFNESS] = defaults.motionStiffness
+            prefs[KEY_MOTION_DAMPING] = defaults.motionDamping
             prefs[KEY_ONBOARDING_COMPLETED] = defaults.hasCompletedOnboarding
         }
     }
@@ -87,6 +95,8 @@ class IslandSettingsRepository(private val context: Context) {
         val KEY_CORNER_RADIUS = floatPreferencesKey("corner_radius_dp")
         val KEY_IS_WHITE_PILL = booleanPreferencesKey("is_white_pill")
         val KEY_ANIMATION_PRESET = stringPreferencesKey("animation_preset")
+        val KEY_MOTION_STIFFNESS = floatPreferencesKey("motion_stiffness")
+        val KEY_MOTION_DAMPING = floatPreferencesKey("motion_damping")
         val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("has_completed_onboarding")
         val KEY_ISLAND_ENABLED = booleanPreferencesKey("is_island_enabled")
     }

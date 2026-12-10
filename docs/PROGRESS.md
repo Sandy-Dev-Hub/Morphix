@@ -59,6 +59,23 @@
 - **Step 1.12: Phase 1 documentation, license, debug APK & wrap-up**
   - Added `LICENSE` (MIT) and developer-ready `README.md` with build steps, architecture, privacy guarantees, and known limitations.
   - Built final Phase 1 debug APK (`app/build/outputs/apk/debug/app-debug.apk`) and ran full unit test suite.
+- **Step 2.1: Reusable motion settings & interruptible morphing**
+  - Created `IslandMotionConfig`, `IslandGeometry`, `interpolateIslandGeometry`, and `rememberIslandMorphProgress` (`Animatable` single-progress driver preserving velocity on interruption).
+  - Persisted `motionStiffness` and `motionDamping` in `IslandSettings` / `IslandSettingsRepository` with preset sync (`Snappy`, `Balanced`, `Gentle`) and live sliders in `DashboardScreen`.
+  - Wired `IslandOverlayController`, `DashboardScreen` preview, and `OnboardingScreen` preview to the shared morph engine.
+  - Added `IslandMotionTest`.
+- **Step 2.2: Shape-coordinated content fade & scale**
+  - Added `IslandContentChoreography` / `calculateContentChoreography()` in `IslandMotion.kt` with a clean handoff gap (`0.35..0.38`) so compact and expanded content never overlap or clip mid-morph.
+  - Replaced `AnimatedContent` in `MorphixIslandPill` with `morphProgress`-driven `graphicsLayer` alpha/scale inside `clipToBounds()`.
+  - Added choreography unit tests to `IslandMotionTest`.
+- **Step 2.3: Long press for expanded actions**
+  - Replaced `.clickable` with `detectTapGestures(onTap, onLongPress)` in `MorphixIslandPill` so long-pressing never triggers a tap.
+  - Added `expandWithActions()` and **Quick Actions** row (`Open App`, `Collapse`, `Stop`) in `IslandOverlayController`, plus `longPressCount` diagnostics and Live Preview long-press support in `DashboardScreen`.
+  - Added `longPressExpandsWithActionsWithoutIncrementingTapCount` test to `IslandOverlayToggleTest`.
+- **Step 2.4: Swipe to dismiss or switch activity**
+  - Created `IslandGestureRules` (`evaluateSwipe`, `resolveActivityIndex`) for swipe-down expand, swipe-up collapse/dismiss, and horizontal swipe dismiss/activity switching.
+  - Added spring-back drag feedback and swipe handling to `MorphixIslandPill`, `IslandOverlayController`, and `DashboardScreen` diagnostics/preview.
+  - Added `IslandGestureRulesTest`.
 
 ## Decisions
 - Package name set to `com.morphix.app` for the new project.
@@ -68,4 +85,4 @@
 - **WindowManager Shrink Frame Artifact**: Minor 1-frame left-shift can occur after rapid continuous tapping when shrinking the overlay window (`352 dp -> 126 dp`) due to `SurfaceFlinger` / `RenderThread` buffer sync.
 - **System Settings Overlay Hiding**: Android 12–15 hides `TYPE_APPLICATION_OVERLAY` windows on sensitive Settings screens (`HIDE_OVERLAY_WINDOWS`); expected OS security behavior.
 - **Gradle Wrapper**: `gradlew` / `gradle-wrapper.jar` not yet committed; build via Android Studio or local Gradle `8.11.1`.
-- **Phase 1 Gate**: Phase 1 complete. Waiting for user approval before starting Phase 2 (Animation engine and gestures).
+- **Phase 2 In Progress**: Step 2.1 complete; continuing Phase 2 (Animation engine and gestures).

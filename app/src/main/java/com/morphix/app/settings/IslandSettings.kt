@@ -1,5 +1,7 @@
 package com.morphix.app.settings
 
+import com.morphix.app.overlay.IslandMotionConfig
+
 enum class AnimationPreset(val label: String) {
     SNAPPY("Snappy"),
     BALANCED("Balanced"),
@@ -17,6 +19,8 @@ data class IslandSettings(
     val cornerRadiusDp: Float = 17f,
     val isWhitePill: Boolean = false,
     val animationPreset: AnimationPreset = AnimationPreset.BALANCED,
+    val motionStiffness: Float = IslandMotionConfig.fromPreset(AnimationPreset.BALANCED).stiffness,
+    val motionDamping: Float = IslandMotionConfig.fromPreset(AnimationPreset.BALANCED).dampingRatio,
     val hasCompletedOnboarding: Boolean = false,
     val isIslandEnabled: Boolean = false
 ) {
@@ -25,8 +29,19 @@ data class IslandSettings(
         offsetYdp = offsetYdp.coerceIn(MIN_OFFSET_Y_DP, MAX_OFFSET_Y_DP),
         widthDp = widthDp.coerceIn(MIN_WIDTH_DP, MAX_WIDTH_DP),
         heightDp = heightDp.coerceIn(MIN_HEIGHT_DP, MAX_HEIGHT_DP),
-        cornerRadiusDp = cornerRadiusDp.coerceIn(MIN_CORNER_RADIUS_DP, MAX_CORNER_RADIUS_DP)
+        cornerRadiusDp = cornerRadiusDp.coerceIn(MIN_CORNER_RADIUS_DP, MAX_CORNER_RADIUS_DP),
+        motionStiffness = motionStiffness.coerceIn(
+            IslandMotionConfig.MIN_STIFFNESS,
+            IslandMotionConfig.MAX_STIFFNESS
+        ),
+        motionDamping = motionDamping.coerceIn(
+            IslandMotionConfig.MIN_DAMPING_RATIO,
+            IslandMotionConfig.MAX_DAMPING_RATIO
+        )
     )
+
+    fun motionConfig(): IslandMotionConfig =
+        IslandMotionConfig(stiffness = motionStiffness, dampingRatio = motionDamping).clamped()
 
     companion object {
         const val MIN_OFFSET_X_DP = -80f
