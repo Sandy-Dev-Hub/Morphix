@@ -85,6 +85,10 @@
   - Persisted `animationSpeed` in `IslandSettings` / `IslandSettingsRepository`; `rememberIslandMorphProgress` snaps immediately when reduced motion is active.
   - Added speed selector and system "Remove animations" status indicator in `DashboardScreen`.
   - Added `animationSpeedScalesStiffnessAndReducedMotionOverrides` in `IslandMotionTest` and `animationSpeed` default check in `IslandSettingsTest`.
+- **Step 3.1: Finalized `ActivityProvider` & provider registry**
+  - Finalized `ActivityProvider` (`id`, `category`, `requiredPermission`, `isAvailable: StateFlow<Boolean>`, `events: Flow<ProviderEvent>`, `start()`, `stop()`).
+  - Implemented `ActivityProviderRegistry` pipelining `ProviderEvent`s into `IslandStateManager` with priority ordering and cleanup.
+  - Added `ActivityProviderRegistryTest` with test-only fake providers.
 
 ## Decisions
 - Package name set to `com.morphix.app` for the new project.
@@ -94,4 +98,4 @@
 - **WindowManager Shrink Frame Artifact (Fixed)**: Replaced single-window `updateViewLayout` resizing with a dual-window (`compactView` + `expandedView` with `View.GONE` when collapsed) handoff in `IslandOverlayController` so neither window resizes or shifts X while visible, eliminating the 1-frame left-shift and swipe-drag clipping.
 - **System Settings Overlay Hiding**: Android 12–15 hides `TYPE_APPLICATION_OVERLAY` windows on sensitive Settings screens (`HIDE_OVERLAY_WINDOWS`); expected OS security behavior.
 - **Gradle Wrapper**: `gradlew` / `gradle-wrapper.jar` not yet committed; build via Android Studio or local Gradle `8.11.1`.
-- **Phase 2 Gate**: Phase 2 complete. Waiting for user approval before starting Phase 3 (System integrations).
+- **Phase 3 In Progress**: Step 3.1 complete; continuing Phase 3 (System integrations).
