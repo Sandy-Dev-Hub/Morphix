@@ -53,6 +53,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.morphix.app.overlay.AnimationSpeed
 import com.morphix.app.overlay.IslandGeometry
 import com.morphix.app.overlay.IslandGestureRules
 import com.morphix.app.overlay.IslandMotionConfig
@@ -64,6 +65,7 @@ import com.morphix.app.overlay.cornerAsDp
 import com.morphix.app.overlay.heightAsDp
 import com.morphix.app.overlay.interpolateIslandGeometry
 import com.morphix.app.overlay.rememberIslandMorphProgress
+import com.morphix.app.overlay.rememberSystemReducedMotion
 import com.morphix.app.overlay.widthAsDp
 import com.morphix.app.permissions.OverlayPermissionHelper
 import com.morphix.app.permissions.rememberOverlayPermissionState
@@ -97,6 +99,7 @@ fun DashboardScreen(
 
     var previewExpanded by remember { mutableStateOf(false) }
     var previewShowActions by remember { mutableStateOf(false) }
+    val systemReducedMotion by rememberSystemReducedMotion()
 
     LaunchedEffect(savedSettings) {
         IslandOverlayController.applySettings(context, savedSettings)
@@ -247,7 +250,7 @@ fun DashboardScreen(
                 val compactCorner = savedSettings.cornerRadiusDp.coerceAtMost(savedSettings.heightDp / 2f)
                 val previewProgress = rememberIslandMorphProgress(
                     targetExpanded = previewExpanded,
-                    motionConfig = savedSettings.motionConfig()
+                    motionConfig = savedSettings.motionConfig(reducedMotion = systemReducedMotion)
                 )
                 val previewGeo = interpolateIslandGeometry(
                     compact = IslandGeometry(savedSettings.widthDp, savedSettings.heightDp, compactCorner),
@@ -276,6 +279,7 @@ fun DashboardScreen(
                             cornerRadius = previewGeo.cornerAsDp(),
                             morphProgress = previewProgress.value,
                             isWhitePill = savedSettings.isWhitePill,
+                            hapticsEnabled = savedSettings.hapticsEnabled,
                             title = "Morphix",
                             subtitle = "Preview · Tap or long-press",
                             showActions = previewShowActions,
@@ -538,6 +542,55 @@ fun DashboardScreen(
                         }
                     }
                 }
+                Text(
+                    text = "Animation speed",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+                ) {
+                    AnimationSpeed.entries.forEach { speed ->
+                        val selected = savedSettings.animationSpeed == speed
+                        val applySpeed = {
+                            updateSettings(savedSettings.copy(animationSpeed = speed))
+                        }
+                        if (selected) {
+                            Button(
+                                onClick = applySpeed,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(speed.label)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = applySpeed,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(speed.label)
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "System \"Remove animations\"",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = if (systemReducedMotion) "Active (reduced motion)" else "Off",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (systemReducedMotion) MorphixColors.Warning else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 SettingSlider(
                     label = "Stiffness",
                     value = savedSettings.motionStiffness,
@@ -568,6 +621,30 @@ fun DashboardScreen(
                             updateSettings(savedSettings.copy(motionDamping = rounded))
                         },
                         valueRange = IslandMotionConfig.MIN_DAMPING_RATIO..IslandMotionConfig.MAX_DAMPING_RATIO
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Haptic feedback",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Subtle vibration on tap, long press, and swipe",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = savedSettings.hapticsEnabled,
+                        onCheckedChange = {
+                            updateSettings(savedSettings.copy(hapticsEnabled = it))
+                        }
                     )
                 }
             }

@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.morphix.app.overlay.AnimationSpeed
 import com.morphix.app.overlay.IslandGeometry
 import com.morphix.app.overlay.IslandMotionConfig
 import com.morphix.app.overlay.MorphixIslandPill
@@ -42,6 +43,7 @@ import com.morphix.app.overlay.cornerAsDp
 import com.morphix.app.overlay.heightAsDp
 import com.morphix.app.overlay.interpolateIslandGeometry
 import com.morphix.app.overlay.rememberIslandMorphProgress
+import com.morphix.app.overlay.rememberSystemReducedMotion
 import com.morphix.app.overlay.widthAsDp
 import com.morphix.app.permissions.OverlayPermissionHelper
 import com.morphix.app.permissions.rememberOverlayPermissionState
@@ -71,9 +73,11 @@ fun OnboardingScreen(
         }
     }
 
+    val reducedMotion by rememberSystemReducedMotion()
     val previewProgress = rememberIslandMorphProgress(
         targetExpanded = previewExpanded,
         motionConfig = IslandMotionConfig.fromPreset(AnimationPreset.BALANCED)
+            .withSpeed(AnimationSpeed.NORMAL, reducedMotion = reducedMotion)
     )
     val previewGeo = interpolateIslandGeometry(
         compact = IslandGeometry(126f, 34f, 17f),

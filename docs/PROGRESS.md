@@ -76,13 +76,22 @@
   - Created `IslandGestureRules` (`evaluateSwipe`, `resolveActivityIndex`) for swipe-down expand, swipe-up collapse/dismiss, and horizontal swipe dismiss/activity switching.
   - Added spring-back drag feedback and swipe handling to `MorphixIslandPill`, `IslandOverlayController`, and `DashboardScreen` diagnostics/preview.
   - Added `IslandGestureRulesTest`.
+- **Step 2.5: Haptics with off switch**
+  - Persisted `hapticsEnabled` in `IslandSettings` / `IslandSettingsRepository` (default `true`).
+  - Created `IslandHaptics` (`TAP`, `LONG_PRESS`, `SWIPE`) and wired it to `MorphixIslandPill`, `IslandOverlayController`, and `DashboardScreen` (with a **Haptic feedback** switch).
+  - Updated `IslandSettingsTest`.
+- **Step 2.6: Animation speed & system remove-animations**
+  - Added `AnimationSpeed` (`SLOW 0.7x`, `NORMAL 1.0x`, `FAST 1.5x`) and `rememberSystemReducedMotion()` (`ContentObserver` on `Settings.Global.ANIMATOR_DURATION_SCALE == 0f`) in `IslandMotion.kt`.
+  - Persisted `animationSpeed` in `IslandSettings` / `IslandSettingsRepository`; `rememberIslandMorphProgress` snaps immediately when reduced motion is active.
+  - Added speed selector and system "Remove animations" status indicator in `DashboardScreen`.
+  - Added `animationSpeedScalesStiffnessAndReducedMotionOverrides` in `IslandMotionTest` and `animationSpeed` default check in `IslandSettingsTest`.
 
 ## Decisions
 - Package name set to `com.morphix.app` for the new project.
 - Using `compileSdk = 35` (installed on build machine; `android-37.0` is present as a preview/new dir name not matched by AGP 8.7.3) with `targetSdk = 36` and `minSdk = 29`.
 
 ## Open Problems / Gates
-- **WindowManager Shrink Frame Artifact**: Minor 1-frame left-shift can occur after rapid continuous tapping when shrinking the overlay window (`352 dp -> 126 dp`) due to `SurfaceFlinger` / `RenderThread` buffer sync.
+- **WindowManager Shrink Frame Artifact (Fixed)**: Replaced single-window `updateViewLayout` resizing with a dual-window (`compactView` + `expandedView` with `View.GONE` when collapsed) handoff in `IslandOverlayController` so neither window resizes or shifts X while visible, eliminating the 1-frame left-shift and swipe-drag clipping.
 - **System Settings Overlay Hiding**: Android 12–15 hides `TYPE_APPLICATION_OVERLAY` windows on sensitive Settings screens (`HIDE_OVERLAY_WINDOWS`); expected OS security behavior.
 - **Gradle Wrapper**: `gradlew` / `gradle-wrapper.jar` not yet committed; build via Android Studio or local Gradle `8.11.1`.
-- **Phase 2 In Progress**: Step 2.1 complete; continuing Phase 2 (Animation engine and gestures).
+- **Phase 2 Gate**: Phase 2 complete. Waiting for user approval before starting Phase 3 (System integrations).

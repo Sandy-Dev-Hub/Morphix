@@ -75,4 +75,19 @@ class IslandMotionTest {
         assertEquals(1f, overshoot.expandedAlpha, 0.001f)
         assertEquals(1f, overshoot.expandedScale, 0.001f)
     }
+
+    @Test
+    fun animationSpeedScalesStiffnessAndReducedMotionOverrides() {
+        val base = IslandMotionConfig.fromPreset(AnimationPreset.BALANCED)
+        val slow = base.withSpeed(AnimationSpeed.SLOW)
+        val normal = base.withSpeed(AnimationSpeed.NORMAL)
+        val fast = base.withSpeed(AnimationSpeed.FAST)
+
+        assertTrue(slow.stiffness < normal.stiffness)
+        assertTrue(fast.stiffness > normal.stiffness)
+        assertEquals(false, normal.reducedMotion)
+
+        val reduced = base.withSpeed(AnimationSpeed.FAST, reducedMotion = true)
+        assertEquals(true, reduced.reducedMotion)
+    }
 }

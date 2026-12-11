@@ -8,6 +8,7 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.util.Log
 import android.view.Gravity
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -76,9 +78,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Manages the Compose-based WindowManager overlay window.
- * Enlarges the window before expanding and shrinks it only after collapsing finishes,
- * keeping surrounding screen touches unblocked.
+ * Manages the Compose-based WindowManager overlay using a fixed-size compact window
+ * and a fixed-size expanded window (View.GONE when collapsed).
+ * Because neither window resizes or shifts X while visible, SurfaceFlinger never produces
+ * a 1-frame horizontal jump when collapsing.
  */
 object IslandOverlayController {
     private const val TAG = "MorphixOverlay"
@@ -108,11 +111,15 @@ object IslandOverlayController {
         subtitle = "Island active · Tap to collapse"
     )
 
-    private var composeView: ComposeView? = null
-    private var layoutParams: WindowManager.LayoutParams? = null
-    private var lifecycleOwner: OverlayLifecycleOwner? = null
+    private var compactView: ComposeView? = null
+    private var compactParams: WindowManager.LayoutParams? = null
+    private var compactLifecycleOwner: OverlayLifecycleOwner? = null
+
+    private var expandedView: ComposeView? = null
+    private var expandedParams: WindowManager.LayoutParams? = null
+    private var expandedLifecycleOwner: OverlayLifecycleOwner? = null
+
     private var configCallbacks: ComponentCallbacks? = null
-    private var isWindowExpanded = false
 
     private val _isShowing = MutableStateFlow(false)
     val isShowing: StateFlow<Boolean> = _isShowing.asStateFlow()
@@ -149,7 +156,7 @@ object IslandOverlayController {
             Log.w(TAG, "Cannot show Compose overlay: SYSTEM_ALERT_WINDOW not granted")
             return false
         }
-        if (composeView != null) {
+        if (compactView != null) {
             Log.d(TAG, "Compose overlay already visible")
             return true
         }
@@ -157,13 +164,22 @@ object IslandOverlayController {
         val appContext = context.applicationContext
         val windowManager = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val density = appContext.resources.displayMetrics.density
-
         val currentSettings = _settings.value
-        val widthPx = (currentSettings.widthDp * density).toInt()
-        val heightPx = (currentSettings.heightDp * density).toInt()
-        val position = computePositionAndUpdateCutout(appContext, widthPx, heightPx)
 
-        val owner = OverlayLifecycleOwner().apply {
+        val compactW = (currentSettings.widthDp * density).toInt()
+        val compactH = (currentSettings.heightDp * density).toInt()
+        val compactPos = computePositionAndUpdateCutout(appContext, compactW, compactH)
+
+        val expandedW = (EXPANDED_WINDOW_WIDTH_DP * density).toInt()
+        val expandedH = (EXPANDED_WINDOW_HEIGHT_DP * density).toInt()
+        val expandedPos = computePositionAndUpdateCutout(appContext, expandedW, compactH)
+
+        val cOwner = OverlayLifecycleOwner().apply {
+            onCreate()
+            onStart()
+            onResume()
+        }
+        val eOwner = OverlayLifecycleOwner().apply {
             onCreate()
             onStart()
             onResume()
@@ -171,18 +187,34 @@ object IslandOverlayController {
 
         _isExpanded.value = false
         _showExpandedActions.value = false
-        isWindowExpanded = false
         _activities.value = listOf(defaultActivity)
         _activeIndex.value = 0
         stateManager.show()
         stateManager.presentActivity(defaultActivity)
 
-        val view = ComposeView(appContext).apply {
-            owner.attachTo(this)
+        val cView = ComposeView(appContext).apply {
+            cOwner.attachTo(this)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 MorphixTheme {
-                    ComposeIslandContent(
+                    CompactIslandContent(
+                        onTap = { onIslandTap(appContext) },
+                        onLongPress = { onIslandLongPress(appContext) },
+                        onSwipe = { dx, dy, thresholdPx ->
+                            onIslandSwipe(appContext, dx, dy, thresholdPx)
+                        }
+                    )
+                }
+            }
+        }
+
+        val eView = ComposeView(appContext).apply {
+            visibility = View.GONE
+            eOwner.attachTo(this)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                MorphixTheme {
+                    ExpandedIslandContent(
                         onTap = { onIslandTap(appContext) },
                         onLongPress = { onIslandLongPress(appContext) },
                         onSwipe = { dx, dy, thresholdPx ->
@@ -191,56 +223,84 @@ object IslandOverlayController {
                         onOpenApp = { openMainApp(appContext) },
                         onCollapse = { collapseFromAction(appContext) },
                         onStopService = { MorphixOverlayService.stop(appContext) },
-                        onRequestWindowExpanded = { expanded ->
-                            updateWindowSize(appContext, expanded)
+                        onSettleCollapsed = {
+                            cView.visibility = View.VISIBLE
+                            withFrameNanos { }
+                            delay(16)
+                            if (!_isExpanded.value) {
+                                visibility = View.GONE
+                            }
+                        },
+                        onStartExpanded = {
+                            visibility = View.VISIBLE
+                            withFrameNanos { }
+                            if (_isExpanded.value) {
+                                cView.visibility = View.INVISIBLE
+                            }
                         }
                     )
                 }
             }
         }
 
-        val params = WindowManager.LayoutParams(
-            widthPx,
-            heightPx,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = position.xPx
-            y = position.yPx
-            windowAnimations = 0
-            layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            } else {
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-        }
+        val cParams = createOverlayParams(compactW, compactH, compactPos)
+        val eParams = createOverlayParams(expandedW, expandedH, expandedPos)
 
         try {
-            windowManager.addView(view, params)
-            lifecycleOwner = owner
-            composeView = view
-            layoutParams = params
+            windowManager.addView(eView, eParams)
+            windowManager.addView(cView, cParams)
+            compactLifecycleOwner = cOwner
+            expandedLifecycleOwner = eOwner
+            compactView = cView
+            expandedView = eView
+            compactParams = cParams
+            expandedParams = eParams
             registerConfigCallback(appContext)
             _isShowing.value = true
             Log.d(
                 TAG,
-                "Compose overlay shown (w=$widthPx, h=$heightPx, x=${position.xPx}, y=${position.yPx}, cutout=${_cutoutInfo.value?.type})"
+                "Compose dual-window overlay shown (compact=${compactW}x${compactH}, cutout=${_cutoutInfo.value?.type})"
             )
             return true
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to add overlay window", e)
+            Log.e(TAG, "Failed to add overlay windows", e)
             runCatching {
-                owner.onPause()
-                owner.onStop()
-                owner.onDestroy()
+                windowManager.removeViewImmediate(cView)
+            }
+            runCatching {
+                windowManager.removeViewImmediate(eView)
+            }
+            runCatching {
+                cOwner.onPause(); cOwner.onStop(); cOwner.onDestroy()
+                eOwner.onPause(); eOwner.onStop(); eOwner.onDestroy()
             }
             _isShowing.value = false
             stateManager.hide()
             return false
+        }
+    }
+
+    private fun createOverlayParams(
+        widthPx: Int,
+        heightPx: Int,
+        position: OverlayPosition
+    ): WindowManager.LayoutParams = WindowManager.LayoutParams(
+        widthPx,
+        heightPx,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        x = position.xPx
+        y = position.yPx
+        windowAnimations = 0
+        layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
     }
 
@@ -253,34 +313,34 @@ object IslandOverlayController {
         _settings.value = safe
         _pillColor.value = if (safe.isWhitePill) PillColor.WHITE else PillColor.BLACK
 
-        val view = composeView ?: return
-        val params = layoutParams ?: return
-        if (!view.isAttachedToWindow) return
+        val cView = compactView ?: return
+        val cParams = compactParams ?: return
+        if (!cView.isAttachedToWindow) return
 
         val appContext = context.applicationContext
         val windowManager = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val density = appContext.resources.displayMetrics.density
 
-        val targetW = if (isWindowExpanded) {
-            (EXPANDED_WINDOW_WIDTH_DP * density).toInt()
-        } else {
-            (safe.widthDp * density).toInt()
-        }
-        val targetH = if (isWindowExpanded) {
-            (EXPANDED_WINDOW_HEIGHT_DP * density).toInt()
-        } else {
-            (safe.heightDp * density).toInt()
-        }
-        val position = computePositionAndUpdateCutout(appContext, targetW, targetH)
-        params.width = targetW
-        params.height = targetH
-        params.x = position.xPx
-        params.y = position.yPx
+        val compactW = (safe.widthDp * density).toInt()
+        val compactH = (safe.heightDp * density).toInt()
+        val compactPos = computePositionAndUpdateCutout(appContext, compactW, compactH)
+        cParams.width = compactW
+        cParams.height = compactH
+        cParams.x = compactPos.xPx
+        cParams.y = compactPos.yPx
+        runCatching { windowManager.updateViewLayout(cView, cParams) }
 
-        try {
-            windowManager.updateViewLayout(view, params)
-        } catch (e: Exception) {
-            Log.w(TAG, "Skipped live settings update", e)
+        val eView = expandedView
+        val eParams = expandedParams
+        if (eView != null && eParams != null && eView.isAttachedToWindow) {
+            val expandedW = (EXPANDED_WINDOW_WIDTH_DP * density).toInt()
+            val expandedH = (EXPANDED_WINDOW_HEIGHT_DP * density).toInt()
+            val expandedPos = computePositionAndUpdateCutout(appContext, expandedW, compactH)
+            eParams.width = expandedW
+            eParams.height = expandedH
+            eParams.x = expandedPos.xPx
+            eParams.y = expandedPos.yPx
+            runCatching { windowManager.updateViewLayout(eView, eParams) }
         }
     }
 
@@ -315,17 +375,15 @@ object IslandOverlayController {
         _tapCount.value = newCount
         _lastTapTime.value = timestamp
 
-        val nextExpanded = !_isExpanded.value
+        val nextExpanded = toggleExpanded()
         if (nextExpanded) {
-            // Enlarge the window BEFORE starting the expand spring animation.
-            updateWindowSize(appContext, expanded = true)
+            expandedView?.visibility = View.VISIBLE
         }
-        toggleExpanded()
         Log.d(TAG, "Compose island tapped! count=$newCount expanded=$nextExpanded at $timestamp")
     }
 
     private fun onIslandLongPress(appContext: Context) {
-        updateWindowSize(appContext, expanded = true)
+        expandedView?.visibility = View.VISIBLE
         expandWithActions()
         Log.d(TAG, "Compose island long-pressed! count=${_longPressCount.value} (tapCount=${_tapCount.value})")
     }
@@ -352,10 +410,11 @@ object IslandOverlayController {
             IslandSwipeOutcome.None -> Unit
             IslandSwipeOutcome.Expand -> {
                 if (!_isExpanded.value) {
-                    if (appContext != null) updateWindowSize(appContext, expanded = true)
+                    expandedView?.visibility = View.VISIBLE
                     toggleExpanded()
                 }
                 _lastSwipeAction.value = "Expand"
+                IslandHaptics.perform(expandedView ?: compactView, _settings.value.hapticsEnabled, IslandHapticEvent.SWIPE)
             }
             IslandSwipeOutcome.Collapse -> {
                 if (_isExpanded.value) {
@@ -363,12 +422,14 @@ object IslandOverlayController {
                     toggleExpanded()
                 }
                 _lastSwipeAction.value = "Collapse"
+                IslandHaptics.perform(expandedView ?: compactView, _settings.value.hapticsEnabled, IslandHapticEvent.SWIPE)
             }
             IslandSwipeOutcome.Dismiss -> {
                 _showExpandedActions.value = false
                 _isExpanded.value = false
                 stateManager.clearActivity()
                 _lastSwipeAction.value = "Dismiss"
+                IslandHaptics.perform(compactView ?: expandedView, _settings.value.hapticsEnabled, IslandHapticEvent.SWIPE)
             }
             is IslandSwipeOutcome.SwitchActivity -> {
                 val list = _activities.value
@@ -382,6 +443,7 @@ object IslandOverlayController {
                     stateManager.presentActivity(list[nextIndex])
                 }
                 _lastSwipeAction.value = if (outcome.delta > 0) "Next Activity" else "Previous Activity"
+                IslandHaptics.perform(compactView ?: expandedView, _settings.value.hapticsEnabled, IslandHapticEvent.SWIPE)
             }
         }
         if (outcome != IslandSwipeOutcome.None) {
@@ -404,50 +466,26 @@ object IslandOverlayController {
         collapseFromAction(appContext)
     }
 
-    private fun updateWindowSize(context: Context, expanded: Boolean) {
-        if (isWindowExpanded == expanded) return
-        val view = composeView ?: return
-        val params = layoutParams ?: return
-        if (!view.isAttachedToWindow) return
-
-        val appContext = context.applicationContext
-        val windowManager = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val density = appContext.resources.displayMetrics.density
-
-        val currentSettings = _settings.value
-        val windowWidthPx = ((if (expanded) EXPANDED_WINDOW_WIDTH_DP.toFloat() else currentSettings.widthDp) * density).toInt()
-        val windowHeightPx = ((if (expanded) EXPANDED_WINDOW_HEIGHT_DP.toFloat() else currentSettings.heightDp) * density).toInt()
-        val position = computePositionAndUpdateCutout(appContext, windowWidthPx, windowHeightPx)
-
-        params.width = windowWidthPx
-        params.height = windowHeightPx
-        params.x = position.xPx
-        params.y = position.yPx
-
-        try {
-            windowManager.updateViewLayout(view, params)
-            isWindowExpanded = expanded
-        } catch (e: Exception) {
-            Log.w(TAG, "Skipped window resize", e)
-        }
-    }
-
     private fun refreshPositionForCurrentBounds(context: Context) {
-        val view = composeView ?: return
-        val params = layoutParams ?: return
-        if (!view.isAttachedToWindow) return
+        val cView = compactView ?: return
+        val cParams = compactParams ?: return
+        if (!cView.isAttachedToWindow) return
 
         val appContext = context.applicationContext
         val windowManager = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val position = computePositionAndUpdateCutout(appContext, params.width, params.height)
-        params.x = position.xPx
-        params.y = position.yPx
 
-        try {
-            windowManager.updateViewLayout(view, params)
-            Log.d(TAG, "Updated overlay position for config change: x=${position.xPx}, y=${position.yPx}, cutout=${_cutoutInfo.value?.type}")
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, "Skipped config position refresh: view not attached", e)
+        val cPos = computePositionAndUpdateCutout(appContext, cParams.width, cParams.height)
+        cParams.x = cPos.xPx
+        cParams.y = cPos.yPx
+        runCatching { windowManager.updateViewLayout(cView, cParams) }
+
+        val eView = expandedView
+        val eParams = expandedParams
+        if (eView != null && eParams != null && eView.isAttachedToWindow) {
+            val ePos = computePositionAndUpdateCutout(appContext, eParams.width, cParams.height)
+            eParams.x = ePos.xPx
+            eParams.y = ePos.yPx
+            runCatching { windowManager.updateViewLayout(eView, eParams) }
         }
     }
 
@@ -537,11 +575,13 @@ object IslandOverlayController {
     }
 
     fun remove(context: Context) {
-        val view = composeView
-        val owner = lifecycleOwner
-        if (view == null && owner == null) {
+        val cView = compactView
+        val eView = expandedView
+        val cOwner = compactLifecycleOwner
+        val eOwner = expandedLifecycleOwner
+        if (cView == null && eView == null && cOwner == null && eOwner == null) {
             _isExpanded.value = false
-            isWindowExpanded = false
+            _showExpandedActions.value = false
             stateManager.hide()
             return
         }
@@ -552,21 +592,19 @@ object IslandOverlayController {
             appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
         try {
-            owner?.apply {
-                onPause()
-                onStop()
-                onDestroy()
-            }
-            if (view != null) {
-                windowManager.removeViewImmediate(view)
-            }
+            cOwner?.apply { onPause(); onStop(); onDestroy() }
+            eOwner?.apply { onPause(); onStop(); onDestroy() }
+            if (cView != null) windowManager.removeViewImmediate(cView)
+            if (eView != null) windowManager.removeViewImmediate(eView)
         } catch (e: Exception) {
             Log.w(TAG, "Compose overlay cleanup warning", e)
         } finally {
-            composeView = null
-            layoutParams = null
-            lifecycleOwner = null
-            isWindowExpanded = false
+            compactView = null
+            compactParams = null
+            compactLifecycleOwner = null
+            expandedView = null
+            expandedParams = null
+            expandedLifecycleOwner = null
             _isExpanded.value = false
             _showExpandedActions.value = false
             _isShowing.value = false
@@ -576,14 +614,57 @@ object IslandOverlayController {
     }
 
     @Composable
-    private fun ComposeIslandContent(
+    private fun CompactIslandContent(
+        onTap: () -> Unit,
+        onLongPress: () -> Unit,
+        onSwipe: (Float, Float, Float) -> Unit
+    ) {
+        val pillColor by pillColor.collectAsState()
+        val islandState by stateManager.state.collectAsState()
+        val currentSettings by settings.collectAsState()
+        val activities by _activities.collectAsState()
+        val activeIndex by _activeIndex.collectAsState()
+        val activeActivity = activities.getOrNull(activeIndex) ?: defaultActivity
+
+        if (islandState is IslandState.Hidden) return
+
+        val compactWidthDp = currentSettings.widthDp
+        val compactHeightDp = currentSettings.heightDp
+        val compactCornerDp = currentSettings.cornerRadiusDp.coerceAtMost(compactHeightDp / 2f)
+        val isBlack = pillColor == PillColor.BLACK
+        val isIdle = islandState is IslandState.Idle
+
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            MorphixIslandPill(
+                width = compactWidthDp.dp,
+                height = compactHeightDp.dp,
+                cornerRadius = compactCornerDp.dp,
+                morphProgress = 0f,
+                isWhitePill = !isBlack,
+                hapticsEnabled = currentSettings.hapticsEnabled,
+                title = if (isIdle) "Morphix" else activeActivity.title,
+                subtitle = if (isIdle) "Dismissed · Tap to wake" else activeActivity.subtitle.orEmpty(),
+                showActions = false,
+                onTap = onTap,
+                onLongPress = onLongPress,
+                onSwipe = onSwipe
+            )
+        }
+    }
+
+    @Composable
+    private fun ExpandedIslandContent(
         onTap: () -> Unit,
         onLongPress: () -> Unit,
         onSwipe: (Float, Float, Float) -> Unit,
         onOpenApp: () -> Unit,
         onCollapse: () -> Unit,
         onStopService: () -> Unit,
-        onRequestWindowExpanded: (Boolean) -> Unit
+        onSettleCollapsed: suspend () -> Unit,
+        onStartExpanded: suspend () -> Unit
     ) {
         val pillColor by pillColor.collectAsState()
         val islandState by stateManager.state.collectAsState()
@@ -606,23 +687,20 @@ object IslandOverlayController {
             EXPANDED_HEIGHT_DP.toFloat(),
             EXPANDED_CORNER_DP.toFloat()
         )
+        val reducedMotion by rememberSystemReducedMotion()
         val morphProgress = rememberIslandMorphProgress(
             targetExpanded = targetExpanded,
-            motionConfig = currentSettings.motionConfig()
+            motionConfig = currentSettings.motionConfig(reducedMotion = reducedMotion)
         )
         val currentGeo = interpolateIslandGeometry(compactGeo, expandedGeo, morphProgress.value)
 
-        // Shrink the WindowManager window only AFTER the collapse morph settles and frames commit.
-        // If the user taps again during collapse, this effect cancels and keeps the window large.
-        LaunchedEffect(targetExpanded, compactWidthDp, compactHeightDp) {
+        LaunchedEffect(targetExpanded) {
             if (targetExpanded) {
-                onRequestWindowExpanded(true)
+                onStartExpanded()
             } else {
                 snapshotFlow { morphProgress.value to morphProgress.isRunning }
                     .first { (v, running) -> v == 0f && !running }
-                withFrameNanos { }
-                delay(32)
-                onRequestWindowExpanded(false)
+                onSettleCollapsed()
             }
         }
 
@@ -638,6 +716,7 @@ object IslandOverlayController {
                 cornerRadius = currentGeo.cornerAsDp(),
                 morphProgress = morphProgress.value,
                 isWhitePill = !isBlack,
+                hapticsEnabled = currentSettings.hapticsEnabled,
                 title = if (isIdle) "Morphix" else activeActivity.title,
                 subtitle = if (isIdle) "Dismissed · Tap to wake" else activeActivity.subtitle.orEmpty(),
                 showActions = showActions,
@@ -663,6 +742,7 @@ fun MorphixIslandPill(
     cornerRadius: Dp,
     morphProgress: Float,
     isWhitePill: Boolean,
+    hapticsEnabled: Boolean = true,
     title: String = "Morphix",
     subtitle: String = "Island active · Tap to collapse",
     showActions: Boolean = false,
@@ -681,31 +761,39 @@ fun MorphixIslandPill(
     val choreography = calculateContentChoreography(morphProgress)
 
     val density = LocalDensity.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val maxDragPx = with(density) { 16.dp.toPx() }
+    val maxDragPx = with(density) { 14.dp.toPx() }
     val swipeThresholdPx = with(density) { IslandGestureRules.DEFAULT_THRESHOLD_DP.dp.toPx() }
     val dragOffsetX = remember { Animatable(0f) }
-    val dragOffsetY = remember { Animatable(0f) }
     var totalDx by remember { mutableFloatStateOf(0f) }
     var totalDy by remember { mutableFloatStateOf(0f) }
 
+    val allowHorizontalDrag = morphProgress > 0.15f
     val shape = RoundedCornerShape(cornerRadius)
     Surface(
         modifier = Modifier
             .width(width)
             .height(height)
             .graphicsLayer {
-                translationX = dragOffsetX.value
-                translationY = dragOffsetY.value
+                if (allowHorizontalDrag) {
+                    translationX = dragOffsetX.value
+                }
             }
             .clip(shape)
-            .pointerInput(onTap, onLongPress) {
+            .pointerInput(onTap, onLongPress, hapticsEnabled) {
                 detectTapGestures(
-                    onTap = { onTap() },
-                    onLongPress = { onLongPress() }
+                    onTap = {
+                        IslandHaptics.perform(view, hapticsEnabled, IslandHapticEvent.TAP)
+                        onTap()
+                    },
+                    onLongPress = {
+                        IslandHaptics.perform(view, hapticsEnabled, IslandHapticEvent.LONG_PRESS)
+                        onLongPress()
+                    }
                 )
             }
-            .pointerInput(onSwipe, maxDragPx, swipeThresholdPx) {
+            .pointerInput(onSwipe, maxDragPx, swipeThresholdPx, allowHorizontalDrag) {
                 detectDragGestures(
                     onDragStart = {
                         totalDx = 0f
@@ -715,9 +803,10 @@ fun MorphixIslandPill(
                         change.consume()
                         totalDx += dragAmount.x
                         totalDy += dragAmount.y
-                        scope.launch {
-                            dragOffsetX.snapTo((totalDx * 0.25f).coerceIn(-maxDragPx, maxDragPx))
-                            dragOffsetY.snapTo((totalDy * 0.25f).coerceIn(-maxDragPx, maxDragPx))
+                        if (allowHorizontalDrag) {
+                            scope.launch {
+                                dragOffsetX.snapTo((totalDx * 0.18f).coerceIn(-maxDragPx, maxDragPx))
+                            }
                         }
                     },
                     onDragEnd = {
@@ -727,16 +816,10 @@ fun MorphixIslandPill(
                         scope.launch {
                             dragOffsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
                         }
-                        scope.launch {
-                            dragOffsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
-                        }
                     },
                     onDragCancel = {
                         scope.launch {
                             dragOffsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
-                        }
-                        scope.launch {
-                            dragOffsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
                         }
                     }
                 )

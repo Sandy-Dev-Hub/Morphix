@@ -1,5 +1,6 @@
 package com.morphix.app.settings
 
+import com.morphix.app.overlay.AnimationSpeed
 import com.morphix.app.overlay.IslandMotionConfig
 
 enum class AnimationPreset(val label: String) {
@@ -19,8 +20,10 @@ data class IslandSettings(
     val cornerRadiusDp: Float = 17f,
     val isWhitePill: Boolean = false,
     val animationPreset: AnimationPreset = AnimationPreset.BALANCED,
+    val animationSpeed: AnimationSpeed = AnimationSpeed.NORMAL,
     val motionStiffness: Float = IslandMotionConfig.fromPreset(AnimationPreset.BALANCED).stiffness,
     val motionDamping: Float = IslandMotionConfig.fromPreset(AnimationPreset.BALANCED).dampingRatio,
+    val hapticsEnabled: Boolean = true,
     val hasCompletedOnboarding: Boolean = false,
     val isIslandEnabled: Boolean = false
 ) {
@@ -40,8 +43,10 @@ data class IslandSettings(
         )
     )
 
-    fun motionConfig(): IslandMotionConfig =
-        IslandMotionConfig(stiffness = motionStiffness, dampingRatio = motionDamping).clamped()
+    fun motionConfig(reducedMotion: Boolean = false): IslandMotionConfig =
+        IslandMotionConfig(stiffness = motionStiffness, dampingRatio = motionDamping)
+            .clamped()
+            .withSpeed(animationSpeed, reducedMotion = reducedMotion)
 
     companion object {
         const val MIN_OFFSET_X_DP = -80f

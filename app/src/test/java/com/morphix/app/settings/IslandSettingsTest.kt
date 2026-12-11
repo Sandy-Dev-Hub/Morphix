@@ -1,7 +1,11 @@
 package com.morphix.app.settings
 
+import com.morphix.app.overlay.AnimationSpeed
+import com.morphix.app.overlay.IslandHapticEvent
+import com.morphix.app.overlay.IslandHaptics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IslandSettingsTest {
@@ -15,8 +19,15 @@ class IslandSettingsTest {
         assertEquals(34f, defaults.heightDp)
         assertEquals(17f, defaults.cornerRadiusDp)
         assertFalse(defaults.isWhitePill)
+        assertEquals(AnimationSpeed.NORMAL, defaults.animationSpeed)
+        assertTrue(defaults.hapticsEnabled)
         assertFalse(defaults.hasCompletedOnboarding)
         assertFalse(defaults.isIslandEnabled)
+    }
+
+    @Test
+    fun disabledHapticsReturnsFalse() {
+        assertFalse(IslandHaptics.perform(view = null, enabled = false, event = IslandHapticEvent.TAP))
     }
 
     @Test
