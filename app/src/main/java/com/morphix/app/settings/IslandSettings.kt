@@ -24,6 +24,7 @@ data class IslandSettings(
     val motionStiffness: Float = IslandMotionConfig.fromPreset(AnimationPreset.BALANCED).stiffness,
     val motionDamping: Float = IslandMotionConfig.fromPreset(AnimationPreset.BALANCED).dampingRatio,
     val hapticsEnabled: Boolean = true,
+    val musicEnabled: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
     val isIslandEnabled: Boolean = false
 ) {

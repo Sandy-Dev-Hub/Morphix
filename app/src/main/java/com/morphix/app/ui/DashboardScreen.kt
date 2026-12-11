@@ -67,8 +67,11 @@ import com.morphix.app.overlay.interpolateIslandGeometry
 import com.morphix.app.overlay.rememberIslandMorphProgress
 import com.morphix.app.overlay.rememberSystemReducedMotion
 import com.morphix.app.overlay.widthAsDp
+import com.morphix.app.permissions.NotificationAccessHelper
 import com.morphix.app.permissions.OverlayPermissionHelper
+import com.morphix.app.permissions.rememberNotificationAccessState
 import com.morphix.app.permissions.rememberOverlayPermissionState
+import com.morphix.app.providers.MusicActivityProvider
 import com.morphix.app.providers.TimerActivityProvider
 import com.morphix.app.settings.AnimationPreset
 import com.morphix.app.settings.IslandSettings
@@ -89,6 +92,7 @@ fun DashboardScreen(
     val settingsRepo = remember(context) { IslandSettingsRepository(context) }
 
     val hasOverlayPermission by rememberOverlayPermissionState()
+    val hasNotificationAccess by rememberNotificationAccessState()
     val isServiceRunning by MorphixOverlayService.isRunning.collectAsState()
     val isShowing by IslandOverlayController.isShowing.collectAsState()
     val cutoutInfo by IslandOverlayController.cutoutInfo.collectAsState()
@@ -97,14 +101,21 @@ fun DashboardScreen(
     val lastTapTime by IslandOverlayController.lastTapTime.collectAsState()
     val lastSwipeAction by IslandOverlayController.lastSwipeAction.collectAsState()
     val timerSnapshot by TimerActivityProvider.snapshot.collectAsState()
+    val musicState by MusicActivityProvider.mediaState.collectAsState()
     val savedSettings by settingsRepo.settings.collectAsState(initial = IslandSettings.DEFAULT)
+
+    var showNotificationAccessDialog by remember { mutableStateOf(false) }
 
     var previewExpanded by remember { mutableStateOf(false) }
     var previewShowActions by remember { mutableStateOf(false) }
     val systemReducedMotion by rememberSystemReducedMotion()
 
-    LaunchedEffect(savedSettings) {
+    LaunchedEffect(savedSettings, hasNotificationAccess) {
         IslandOverlayController.applySettings(context, savedSettings)
+        if (savedSettings.musicEnabled && hasNotificationAccess) {
+            MusicActivityProvider.attachContext(context)
+            MusicActivityProvider.setEnabled(true)
+        }
     }
 
     fun updateSettings(newSettings: IslandSettings) {
@@ -165,6 +176,45 @@ fun DashboardScreen(
             scope.launch { settingsRepo.setIslandEnabled(true) }
             MorphixOverlayService.start(context)
         }
+    }
+
+    if (showNotificationAccessDialog) {
+        AlertDialog(
+            onDismissRequest = { showNotificationAccessDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            title = {
+                Text(
+                    text = "Notification Access for Music",
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = "Android requires Notification Access so Morphix can read active media sessions (title, artist, artwork, play/pause/next/prev). Morphix never logs or uploads media or notification content.\n\nSideloaded APK note: if Morphix is greyed out in Notification Access, open App Info -> tap ⋮ (top right) -> Allow restricted settings first.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showNotificationAccessDialog = false
+                        NotificationAccessHelper.openNotificationListenerSettings(context)
+                    }
+                ) {
+                    Text("Notification Access")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showNotificationAccessDialog = false
+                        NotificationAccessHelper.openAppInfoSettings(context)
+                    }
+                ) {
+                    Text("App Info")
+                }
+            }
+        )
     }
 
     if (showNotificationRationale) {
@@ -369,6 +419,11 @@ fun DashboardScreen(
                     title = "Service notification",
                     status = if (hasNotificationPermission) "Granted" else "Optional",
                     isPositive = hasNotificationPermission
+                )
+                PermissionRow(
+                    title = "Notification access (Music)",
+                    status = if (hasNotificationAccess) "Granted" else "Optional",
+                    isPositive = hasNotificationAccess
                 )
                 Spacer(modifier = Modifier.height(spacing.xxs))
                 Row(
@@ -741,12 +796,66 @@ fun DashboardScreen(
                 }
             }
 
-            // 8. Feature Status
+            // 8. Music Controls
+            DashboardSectionCard(title = "Music Controls") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Show active media in island",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = when {
+                                !savedSettings.musicEnabled -> "Off — enable to link Spotify, YouTube Music, VLC, etc."
+                                !hasNotificationAccess -> "Notification access needed"
+                                musicState != null -> "${musicState?.title} · ${musicState?.artist}"
+                                else -> "Listening for active media sessions"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = savedSettings.musicEnabled,
+                        onCheckedChange = { enable ->
+                            if (enable && !hasNotificationAccess) {
+                                updateSettings(savedSettings.copy(musicEnabled = true))
+                                showNotificationAccessDialog = true
+                            } else {
+                                updateSettings(savedSettings.copy(musicEnabled = enable))
+                            }
+                        }
+                    )
+                }
+                if (savedSettings.musicEnabled && !hasNotificationAccess) {
+                    OutlinedButton(
+                        onClick = { showNotificationAccessDialog = true },
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Grant Notification Access")
+                    }
+                }
+            }
+
+            // 9. Feature Status
             DashboardSectionCard(title = "Feature Status") {
                 FeatureStatusRow("Overlay & Cutout Engine", "Ready", ready = true)
                 FeatureStatusRow("Battery & Charging", "Ready", ready = true)
                 FeatureStatusRow("Timer & Stopwatch", "Ready", ready = true)
-                FeatureStatusRow("Music Controls", "Coming later", ready = false)
+                FeatureStatusRow(
+                    "Music Controls",
+                    if (hasNotificationAccess) "Ready" else "Needs access",
+                    ready = hasNotificationAccess
+                )
                 FeatureStatusRow("Notifications", "Coming later", ready = false)
                 FeatureStatusRow("Bluetooth Devices", "Coming later", ready = false)
                 FeatureStatusRow("Privacy & Priority Engine", "Coming later", ready = false)

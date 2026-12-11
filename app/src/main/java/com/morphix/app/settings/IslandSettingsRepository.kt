@@ -40,6 +40,8 @@ class IslandSettingsRepository(private val context: Context) {
                 ?: IslandSettings.DEFAULT.motionDamping,
             hapticsEnabled = prefs[KEY_HAPTICS_ENABLED]
                 ?: IslandSettings.DEFAULT.hapticsEnabled,
+            musicEnabled = prefs[KEY_MUSIC_ENABLED]
+                ?: IslandSettings.DEFAULT.musicEnabled,
             hasCompletedOnboarding = prefs[KEY_ONBOARDING_COMPLETED]
                 ?: IslandSettings.DEFAULT.hasCompletedOnboarding,
             isIslandEnabled = prefs[KEY_ISLAND_ENABLED]
@@ -61,6 +63,7 @@ class IslandSettingsRepository(private val context: Context) {
             prefs[KEY_MOTION_STIFFNESS] = safe.motionStiffness
             prefs[KEY_MOTION_DAMPING] = safe.motionDamping
             prefs[KEY_HAPTICS_ENABLED] = safe.hapticsEnabled
+            prefs[KEY_MUSIC_ENABLED] = safe.musicEnabled
             prefs[KEY_ONBOARDING_COMPLETED] = safe.hasCompletedOnboarding
             prefs[KEY_ISLAND_ENABLED] = safe.isIslandEnabled
         }
@@ -93,6 +96,7 @@ class IslandSettingsRepository(private val context: Context) {
             prefs[KEY_MOTION_STIFFNESS] = defaults.motionStiffness
             prefs[KEY_MOTION_DAMPING] = defaults.motionDamping
             prefs[KEY_HAPTICS_ENABLED] = defaults.hapticsEnabled
+            prefs[KEY_MUSIC_ENABLED] = defaults.musicEnabled
             prefs[KEY_ONBOARDING_COMPLETED] = defaults.hasCompletedOnboarding
         }
     }
@@ -109,6 +113,7 @@ class IslandSettingsRepository(private val context: Context) {
         val KEY_MOTION_STIFFNESS = floatPreferencesKey("motion_stiffness")
         val KEY_MOTION_DAMPING = floatPreferencesKey("motion_damping")
         val KEY_HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val KEY_MUSIC_ENABLED = booleanPreferencesKey("music_enabled")
         val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("has_completed_onboarding")
         val KEY_ISLAND_ENABLED = booleanPreferencesKey("is_island_enabled")
     }

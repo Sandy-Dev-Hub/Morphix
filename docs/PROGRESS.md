@@ -98,6 +98,11 @@
   - Wired `TimerActivityProvider` into `MorphixOverlayService`, `IslandOverlayController` (expanded Pause/Resume/Cancel controls), and `DashboardScreen` (presets `1m`/`5m`/`10m`, Stopwatch, Pause/Resume/Cancel, and `Ready` status).
   - Exact alarm permission was not requested (kept permission-free per user flow).
   - Added `TimerStopwatchEngineTest`.
+- **Step 3.4: Music with `MediaSessionManager`**
+  - Added `MorphixNotificationListenerService`, `NotificationAccessHelper`, and `musicEnabled` setting in DataStore.
+  - Implemented `MusicActivityProvider` (`addOnActiveSessionsChangedListener`, `MediaController.Callback`, scaled artwork <= 128 px, never logs media content) + `MusicSessionSelector`.
+  - Wired album artwork, track/artist, and **Prev / Play-Pause / Next** controls into `MorphixIslandPill`, and added **Music Controls** + sideloaded **"Allow restricted settings"** guidance in `DashboardScreen`.
+  - Added `MusicSessionSelectorTest`.
 
 ## Decisions
 - Package name set to `com.morphix.app` for the new project.

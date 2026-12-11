@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import com.morphix.app.MainActivity
 import com.morphix.app.permissions.OverlayPermissionHelper
 import com.morphix.app.providers.BatteryActivityProvider
+import com.morphix.app.providers.MusicActivityProvider
 import com.morphix.app.providers.TimerActivityProvider
 import com.morphix.app.settings.IslandSettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -99,11 +100,16 @@ class MorphixOverlayService : Service() {
                             return@launch
                         }
                         TimerActivityProvider.attachContext(this@MorphixOverlayService)
+                        MusicActivityProvider.attachContext(this@MorphixOverlayService)
+                        MusicActivityProvider.setEnabled(initial.musicEnabled)
                         IslandOverlayController.providerRegistry.register(
                             BatteryActivityProvider(this@MorphixOverlayService)
                         )
                         IslandOverlayController.providerRegistry.register(
                             TimerActivityProvider
+                        )
+                        IslandOverlayController.providerRegistry.register(
+                            MusicActivityProvider
                         )
                         IslandOverlayController.providerRegistry.startAll(serviceScope)
                         _isRunning.value = true
@@ -111,6 +117,7 @@ class MorphixOverlayService : Service() {
                             if (!OverlayPermissionHelper.isGranted(this@MorphixOverlayService)) {
                                 stopOverlayAndSelf()
                             } else {
+                                MusicActivityProvider.setEnabled(updated.musicEnabled)
                                 IslandOverlayController.applySettings(
                                     this@MorphixOverlayService,
                                     updated

@@ -4,6 +4,7 @@ import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.os.Build
 import android.util.Log
@@ -12,9 +13,17 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -22,6 +31,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,8 +58,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -64,6 +77,7 @@ import com.morphix.app.island.IslandActivity
 import com.morphix.app.island.IslandState
 import com.morphix.app.island.IslandStateManager
 import com.morphix.app.permissions.OverlayPermissionHelper
+import com.morphix.app.providers.MusicActivityProvider
 import com.morphix.app.providers.TimerActivityProvider
 import com.morphix.app.settings.AnimationPreset
 import com.morphix.app.settings.IslandSettings
@@ -89,12 +103,12 @@ object IslandOverlayController {
     private const val TAG = "MorphixOverlay"
 
     private const val EXPANDED_WIDTH_DP = 336
-    private const val EXPANDED_HEIGHT_DP = 148
+    private const val EXPANDED_HEIGHT_DP = 164
     private const val EXPANDED_CORNER_DP = 28
 
     // Slightly larger than expanded target so spring overshoot never clips.
     private const val EXPANDED_WINDOW_WIDTH_DP = 352
-    private const val EXPANDED_WINDOW_HEIGHT_DP = 168
+    private const val EXPANDED_WINDOW_HEIGHT_DP = 184
 
     fun springSpecFor(preset: AnimationPreset) =
         IslandMotionConfig.fromPreset(preset).springSpec<Dp>()
@@ -627,6 +641,7 @@ object IslandOverlayController {
         val pillColor by pillColor.collectAsState()
         val islandState by stateManager.state.collectAsState()
         val currentSettings by settings.collectAsState()
+        val musicState by MusicActivityProvider.mediaState.collectAsState()
 
         if (islandState is IslandState.Hidden) return
 
@@ -657,6 +672,8 @@ object IslandOverlayController {
                 compactBadge = activeActivity?.compactBadge,
                 accentColor = accentColorFor(activeActivity),
                 activeCategory = activeActivity?.category,
+                musicArtwork = if (activeActivity?.category == ActivityCategory.MUSIC) musicState?.artwork else null,
+                isMusicPlaying = musicState?.isPlaying == true,
                 showActions = false,
                 onTap = onTap,
                 onLongPress = onLongPress,
@@ -682,6 +699,7 @@ object IslandOverlayController {
         val showActions by showExpandedActions.collectAsState()
         val currentSettings by settings.collectAsState()
         val timerSnapshot by TimerActivityProvider.snapshot.collectAsState()
+        val musicState by MusicActivityProvider.mediaState.collectAsState()
 
         if (islandState is IslandState.Hidden) return
 
@@ -738,6 +756,10 @@ object IslandOverlayController {
                 activeCategory = activeActivity?.category,
                 isTimerPaused = timerSnapshot.isPaused,
                 isTimerFinished = timerSnapshot.isFinished,
+                musicArtwork = if (activeActivity?.category == ActivityCategory.MUSIC) musicState?.artwork else null,
+                isMusicPlaying = musicState?.isPlaying == true,
+                musicPositionMs = musicState?.positionMs ?: 0L,
+                musicDurationMs = musicState?.durationMs ?: 0L,
                 showActions = showActions,
                 onTap = onTap,
                 onLongPress = onLongPress,
@@ -748,7 +770,10 @@ object IslandOverlayController {
                 onTimerPauseResume = {
                     if (timerSnapshot.isPaused) TimerActivityProvider.resume() else TimerActivityProvider.pause()
                 },
-                onTimerCancel = { TimerActivityProvider.cancel() }
+                onTimerCancel = { TimerActivityProvider.cancel() },
+                onMusicPrevious = { MusicActivityProvider.skipToPrevious() },
+                onMusicPlayPause = { MusicActivityProvider.togglePlayPause() },
+                onMusicNext = { MusicActivityProvider.skipToNext() }
             )
         }
     }
@@ -784,6 +809,10 @@ fun MorphixIslandPill(
     activeCategory: ActivityCategory? = null,
     isTimerPaused: Boolean = false,
     isTimerFinished: Boolean = false,
+    musicArtwork: Bitmap? = null,
+    isMusicPlaying: Boolean = false,
+    musicPositionMs: Long = 0L,
+    musicDurationMs: Long = 0L,
     showActions: Boolean = false,
     onTap: () -> Unit = {},
     onLongPress: () -> Unit = {},
@@ -792,7 +821,10 @@ fun MorphixIslandPill(
     onCollapse: () -> Unit = {},
     onStop: () -> Unit = {},
     onTimerPauseResume: () -> Unit = {},
-    onTimerCancel: () -> Unit = {}
+    onTimerCancel: () -> Unit = {},
+    onMusicPrevious: () -> Unit = {},
+    onMusicPlayPause: () -> Unit = {},
+    onMusicNext: () -> Unit = {}
 ) {
     val containerColor = if (isWhitePill) Color.White else Color.Black
     val contentColor = if (isWhitePill) Color(0xFF111113) else MorphixColors.TextPrimary
@@ -887,13 +919,30 @@ fun MorphixIslandPill(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(accentColor)
-                    )
-                    if (!compactBadge.isNullOrBlank()) {
+                    if (musicArtwork != null && activeCategory == ActivityCategory.MUSIC) {
+                        Image(
+                            bitmap = musicArtwork.asImageBitmap(),
+                            contentDescription = "Album art",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(accentColor)
+                        )
+                    }
+                    if (activeCategory == ActivityCategory.MUSIC) {
+                        MusicEqualizerWaveform(
+                            isPlaying = isMusicPlaying,
+                            barColor = accentColor,
+                            barHeight = 14.dp
+                        )
+                    } else if (!compactBadge.isNullOrBlank()) {
                         Text(
                             text = compactBadge,
                             style = MaterialTheme.typography.labelSmall,
@@ -918,22 +967,59 @@ fun MorphixIslandPill(
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(accentColor)
-                        )
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (musicArtwork != null && activeCategory == ActivityCategory.MUSIC) {
+                                Image(
+                                    bitmap = musicArtwork.asImageBitmap(),
+                                    contentDescription = "Album art",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(accentColor)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = contentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (activeCategory == ActivityCategory.MUSIC && !showActions) {
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = secondaryColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        if (activeCategory == ActivityCategory.MUSIC) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            MusicEqualizerWaveform(
+                                isPlaying = isMusicPlaying,
+                                barColor = accentColor,
+                                barHeight = 20.dp
+                            )
+                        }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (showActions) {
@@ -985,6 +1071,47 @@ fun MorphixIslandPill(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
+                        } else if (activeCategory == ActivityCategory.MUSIC) {
+                            if (musicDurationMs > 0L) {
+                                val fraction = (musicPositionMs.toFloat() / musicDurationMs.toFloat()).coerceIn(0f, 1f)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(contentColor.copy(alpha = 0.2f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(fraction)
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(contentColor)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                MediaTransportIconButton(
+                                    type = MediaIconType.PREVIOUS,
+                                    tint = contentColor,
+                                    onClick = onMusicPrevious
+                                )
+                                MediaTransportIconButton(
+                                    type = if (isMusicPlaying) MediaIconType.PAUSE else MediaIconType.PLAY,
+                                    tint = contentColor,
+                                    onClick = onMusicPlayPause
+                                )
+                                MediaTransportIconButton(
+                                    type = MediaIconType.NEXT,
+                                    tint = contentColor,
+                                    onClick = onMusicNext
+                                )
+                            }
                         } else {
                             Text(
                                 text = "Beyond the Notch",
@@ -1002,6 +1129,150 @@ fun MorphixIslandPill(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicEqualizerWaveform(
+    isPlaying: Boolean,
+    barColor: Color,
+    barHeight: Dp
+) {
+    val reducedMotion by rememberSystemReducedMotion()
+    val durations = listOf(380, 520, 340, 470, 410)
+    val minFractions = listOf(0.28f, 0.35f, 0.25f, 0.32f, 0.28f)
+    val maxFractions = listOf(0.72f, 1.0f, 0.85f, 0.95f, 0.68f)
+
+    val transition = rememberInfiniteTransition(label = "musicWave")
+    val barFractions = durations.indices.map { idx ->
+        if (isPlaying && !reducedMotion) {
+            transition.animateFloat(
+                initialValue = minFractions[idx],
+                targetValue = maxFractions[idx],
+                animationSpec = infiniteRepeatable(
+                    animation = tween(
+                        durationMillis = durations[idx],
+                        easing = FastOutSlowInEasing
+                    ),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "waveBar$idx"
+            ).value
+        } else if (isPlaying) {
+            maxFractions[idx] * 0.7f
+        } else {
+            0.25f
+        }
+    }
+
+    Row(
+        modifier = Modifier.height(barHeight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        barFractions.forEach { fraction ->
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height(barHeight * fraction)
+                    .clip(RoundedCornerShape(50))
+                    .background(barColor)
+            )
+        }
+    }
+}
+
+private enum class MediaIconType {
+    PREVIOUS,
+    PLAY,
+    PAUSE,
+    NEXT
+}
+
+@Composable
+private fun MediaTransportIconButton(
+    type: MediaIconType,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(width = 56.dp, height = 38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .pointerInput(onClick) {
+                detectTapGestures(onTap = { onClick() })
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(24.dp)) {
+            val w = size.width
+            val h = size.height
+            when (type) {
+                MediaIconType.PREVIOUS -> {
+                    // Two left-pointing triangles
+                    val path1 = Path().apply {
+                        moveTo(w * 0.50f, h * 0.15f)
+                        lineTo(w * 0.08f, h * 0.50f)
+                        lineTo(w * 0.50f, h * 0.85f)
+                        close()
+                    }
+                    val path2 = Path().apply {
+                        moveTo(w * 0.92f, h * 0.15f)
+                        lineTo(w * 0.50f, h * 0.50f)
+                        lineTo(w * 0.92f, h * 0.85f)
+                        close()
+                    }
+                    drawPath(path1, tint)
+                    drawPath(path2, tint)
+                }
+
+                MediaIconType.NEXT -> {
+                    // Two right-pointing triangles
+                    val path1 = Path().apply {
+                        moveTo(w * 0.08f, h * 0.15f)
+                        lineTo(w * 0.50f, h * 0.50f)
+                        lineTo(w * 0.08f, h * 0.85f)
+                        close()
+                    }
+                    val path2 = Path().apply {
+                        moveTo(w * 0.50f, h * 0.15f)
+                        lineTo(w * 0.92f, h * 0.50f)
+                        lineTo(w * 0.50f, h * 0.85f)
+                        close()
+                    }
+                    drawPath(path1, tint)
+                    drawPath(path2, tint)
+                }
+
+                MediaIconType.PLAY -> {
+                    val path = Path().apply {
+                        moveTo(w * 0.24f, h * 0.12f)
+                        lineTo(w * 0.86f, h * 0.50f)
+                        lineTo(w * 0.24f, h * 0.88f)
+                        close()
+                    }
+                    drawPath(path, tint)
+                }
+
+                MediaIconType.PAUSE -> {
+                    val barW = w * 0.22f
+                    val barH = h * 0.76f
+                    val topY = h * 0.12f
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = androidx.compose.ui.geometry.Offset(w * 0.20f, topY),
+                        size = androidx.compose.ui.geometry.Size(barW, barH),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f, 4f)
+                    )
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = androidx.compose.ui.geometry.Offset(w * 0.58f, topY),
+                        size = androidx.compose.ui.geometry.Size(barW, barH),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f, 4f)
+                    )
                 }
             }
         }

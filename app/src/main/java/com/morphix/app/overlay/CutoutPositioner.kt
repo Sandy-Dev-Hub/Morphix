@@ -137,10 +137,17 @@ object CutoutPositioner {
         val rawY = when (cutoutInfo.type) {
             CutoutType.CENTER,
             CutoutType.LEFT,
-            CutoutType.RIGHT,
-            CutoutType.NOTCH -> {
+            CutoutType.RIGHT -> {
                 if (bounds != null) {
                     bounds.top + (bounds.height - windowHeightPx) / 2
+                } else {
+                    defaultY
+                }
+            }
+            CutoutType.NOTCH -> {
+                if (bounds != null) {
+                    // Place just below U/V/teardrop notches so the camera never covers pill content.
+                    bounds.bottom + (2 * safeDensity).roundToInt()
                 } else {
                     defaultY
                 }
