@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import com.morphix.app.MainActivity
 import com.morphix.app.permissions.OverlayPermissionHelper
 import com.morphix.app.providers.BatteryActivityProvider
+import com.morphix.app.providers.TimerActivityProvider
 import com.morphix.app.settings.IslandSettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,8 +98,12 @@ class MorphixOverlayService : Service() {
                             stopOverlayAndSelf()
                             return@launch
                         }
+                        TimerActivityProvider.attachContext(this@MorphixOverlayService)
                         IslandOverlayController.providerRegistry.register(
                             BatteryActivityProvider(this@MorphixOverlayService)
+                        )
+                        IslandOverlayController.providerRegistry.register(
+                            TimerActivityProvider
                         )
                         IslandOverlayController.providerRegistry.startAll(serviceScope)
                         _isRunning.value = true

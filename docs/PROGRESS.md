@@ -93,6 +93,11 @@
   - Added `compactBadge` to `IslandActivity` and created `BatteryActivityProvider` + `BatteryStatusMapper` using `BroadcastReceiver` (`ACTION_BATTERY_CHANGED`, `ACTION_POWER_CONNECTED`, `ACTION_POWER_DISCONNECTED`, zero polling).
   - Wired `ActivityProviderRegistry` and `BatteryActivityProvider` into `MorphixOverlayService` and `IslandOverlayController` (showing live `%` badge in compact mode and charger details in expanded mode), and marked `Battery & Charging` as `Ready` in `DashboardScreen`.
   - Added `BatteryStatusMapperTest`.
+- **Step 3.3: Own timer & stopwatch**
+  - Created `TimerStopwatchEngine` (monotonic `SystemClock.elapsedRealtime()` clock so time stays exact across screen-off/deep sleep without background polling) and `TimerActivityProvider` (`SCREEN_ON`/`SCREEN_OFF` aware).
+  - Wired `TimerActivityProvider` into `MorphixOverlayService`, `IslandOverlayController` (expanded Pause/Resume/Cancel controls), and `DashboardScreen` (presets `1m`/`5m`/`10m`, Stopwatch, Pause/Resume/Cancel, and `Ready` status).
+  - Exact alarm permission was not requested (kept permission-free per user flow).
+  - Added `TimerStopwatchEngineTest`.
 
 ## Decisions
 - Package name set to `com.morphix.app` for the new project.

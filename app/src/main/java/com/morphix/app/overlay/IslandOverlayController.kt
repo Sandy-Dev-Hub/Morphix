@@ -64,6 +64,7 @@ import com.morphix.app.island.IslandActivity
 import com.morphix.app.island.IslandState
 import com.morphix.app.island.IslandStateManager
 import com.morphix.app.permissions.OverlayPermissionHelper
+import com.morphix.app.providers.TimerActivityProvider
 import com.morphix.app.settings.AnimationPreset
 import com.morphix.app.settings.IslandSettings
 import com.morphix.app.ui.theme.MorphixColors
@@ -655,6 +656,7 @@ object IslandOverlayController {
                 subtitle = if (isIdle) "Idle · Tap to wake" else activeActivity?.subtitle.orEmpty(),
                 compactBadge = activeActivity?.compactBadge,
                 accentColor = accentColorFor(activeActivity),
+                activeCategory = activeActivity?.category,
                 showActions = false,
                 onTap = onTap,
                 onLongPress = onLongPress,
@@ -679,6 +681,7 @@ object IslandOverlayController {
         val targetExpanded by isExpanded.collectAsState()
         val showActions by showExpandedActions.collectAsState()
         val currentSettings by settings.collectAsState()
+        val timerSnapshot by TimerActivityProvider.snapshot.collectAsState()
 
         if (islandState is IslandState.Hidden) return
 
@@ -732,13 +735,20 @@ object IslandOverlayController {
                 subtitle = if (isIdle) "Idle · Tap to wake" else activeActivity?.subtitle.orEmpty(),
                 compactBadge = activeActivity?.compactBadge,
                 accentColor = accentColorFor(activeActivity),
+                activeCategory = activeActivity?.category,
+                isTimerPaused = timerSnapshot.isPaused,
+                isTimerFinished = timerSnapshot.isFinished,
                 showActions = showActions,
                 onTap = onTap,
                 onLongPress = onLongPress,
                 onSwipe = onSwipe,
                 onOpenApp = onOpenApp,
                 onCollapse = onCollapse,
-                onStop = onStopService
+                onStop = onStopService,
+                onTimerPauseResume = {
+                    if (timerSnapshot.isPaused) TimerActivityProvider.resume() else TimerActivityProvider.pause()
+                },
+                onTimerCancel = { TimerActivityProvider.cancel() }
             )
         }
     }
@@ -749,6 +759,7 @@ object IslandOverlayController {
             ActivityCategory.BATTERY -> {
                 if (activity.title.startsWith("Low")) MorphixColors.Negative else MorphixColors.Positive
             }
+            ActivityCategory.TIMER -> MorphixColors.Warning
             else -> MorphixColors.Accent
         }
     }
@@ -770,13 +781,18 @@ fun MorphixIslandPill(
     subtitle: String = "Island active · Tap to collapse",
     compactBadge: String? = null,
     accentColor: Color = MorphixColors.Accent,
+    activeCategory: ActivityCategory? = null,
+    isTimerPaused: Boolean = false,
+    isTimerFinished: Boolean = false,
     showActions: Boolean = false,
     onTap: () -> Unit = {},
     onLongPress: () -> Unit = {},
     onSwipe: (totalDxPx: Float, totalDyPx: Float, thresholdPx: Float) -> Unit = { _, _, _ -> },
     onOpenApp: () -> Unit = {},
     onCollapse: () -> Unit = {},
-    onStop: () -> Unit = {}
+    onStop: () -> Unit = {},
+    onTimerPauseResume: () -> Unit = {},
+    onTimerCancel: () -> Unit = {}
 ) {
     val containerColor = if (isWhitePill) Color.White else Color.Black
     val contentColor = if (isWhitePill) Color(0xFF111113) else MorphixColors.TextPrimary
@@ -944,6 +960,28 @@ fun MorphixIslandPill(
                                     backgroundColor = MorphixColors.Negative.copy(alpha = 0.2f),
                                     contentColor = MorphixColors.Negative,
                                     onClick = onStop,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        } else if (activeCategory == ActivityCategory.TIMER) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (!isTimerFinished) {
+                                    IslandActionChip(
+                                        label = if (isTimerPaused) "Resume" else "Pause",
+                                        backgroundColor = actionSurfaceColor,
+                                        contentColor = contentColor,
+                                        onClick = onTimerPauseResume,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                IslandActionChip(
+                                    label = if (isTimerFinished) "Dismiss" else "Cancel",
+                                    backgroundColor = MorphixColors.Negative.copy(alpha = 0.2f),
+                                    contentColor = MorphixColors.Negative,
+                                    onClick = onTimerCancel,
                                     modifier = Modifier.weight(1f)
                                 )
                             }

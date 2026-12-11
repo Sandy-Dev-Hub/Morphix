@@ -69,6 +69,7 @@ import com.morphix.app.overlay.rememberSystemReducedMotion
 import com.morphix.app.overlay.widthAsDp
 import com.morphix.app.permissions.OverlayPermissionHelper
 import com.morphix.app.permissions.rememberOverlayPermissionState
+import com.morphix.app.providers.TimerActivityProvider
 import com.morphix.app.settings.AnimationPreset
 import com.morphix.app.settings.IslandSettings
 import com.morphix.app.settings.IslandSettingsRepository
@@ -95,6 +96,7 @@ fun DashboardScreen(
     val longPressCount by IslandOverlayController.longPressCount.collectAsState()
     val lastTapTime by IslandOverlayController.lastTapTime.collectAsState()
     val lastSwipeAction by IslandOverlayController.lastSwipeAction.collectAsState()
+    val timerSnapshot by TimerActivityProvider.snapshot.collectAsState()
     val savedSettings by settingsRepo.settings.collectAsState(initial = IslandSettings.DEFAULT)
 
     var previewExpanded by remember { mutableStateOf(false) }
@@ -649,11 +651,101 @@ fun DashboardScreen(
                 }
             }
 
-            // 7. Feature Status
+            // 7. Timer & Stopwatch
+            DashboardSectionCard(title = "Timer & Stopwatch") {
+                if (timerSnapshot.isActive) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = timerSnapshot.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = timerSnapshot.formattedTime,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = if (timerSnapshot.isFinished) {
+                                    MorphixColors.Negative
+                                } else {
+                                    MorphixColors.Warning
+                                }
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                            if (!timerSnapshot.isFinished) {
+                                Button(
+                                    onClick = {
+                                        if (timerSnapshot.isPaused) {
+                                            TimerActivityProvider.resume()
+                                        } else {
+                                            TimerActivityProvider.pause()
+                                        }
+                                    },
+                                    shape = MaterialTheme.shapes.small
+                                ) {
+                                    Text(if (timerSnapshot.isPaused) "Resume" else "Pause")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { TimerActivityProvider.cancel() },
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text(if (timerSnapshot.isFinished) "Dismiss" else "Cancel")
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Start a countdown timer or stopwatch on the island (stays accurate with screen off).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+                ) {
+                    OutlinedButton(
+                        onClick = { TimerActivityProvider.startTimer(60_000L, "1m Timer") },
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("1m")
+                    }
+                    OutlinedButton(
+                        onClick = { TimerActivityProvider.startTimer(5 * 60_000L, "5m Timer") },
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("5m")
+                    }
+                    OutlinedButton(
+                        onClick = { TimerActivityProvider.startTimer(10 * 60_000L, "10m Timer") },
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("10m")
+                    }
+                    Button(
+                        onClick = { TimerActivityProvider.startStopwatch("Stopwatch") },
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.weight(1.3f)
+                    ) {
+                        Text("Stopwatch")
+                    }
+                }
+            }
+
+            // 8. Feature Status
             DashboardSectionCard(title = "Feature Status") {
                 FeatureStatusRow("Overlay & Cutout Engine", "Ready", ready = true)
                 FeatureStatusRow("Battery & Charging", "Ready", ready = true)
-                FeatureStatusRow("Timer & Stopwatch", "Coming later", ready = false)
+                FeatureStatusRow("Timer & Stopwatch", "Ready", ready = true)
                 FeatureStatusRow("Music Controls", "Coming later", ready = false)
                 FeatureStatusRow("Notifications", "Coming later", ready = false)
                 FeatureStatusRow("Bluetooth Devices", "Coming later", ready = false)
