@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.morphix.app.MainActivity
 import com.morphix.app.island.ActivityCategory
+import com.morphix.app.island.ActivityProviderRegistry
 import com.morphix.app.island.IslandActivity
 import com.morphix.app.island.IslandState
 import com.morphix.app.island.IslandStateManager
@@ -100,6 +101,7 @@ object IslandOverlayController {
     enum class PillColor { BLACK, WHITE }
 
     val stateManager = IslandStateManager()
+    val providerRegistry = ActivityProviderRegistry(stateManager)
 
     private val _settings = MutableStateFlow(IslandSettings.DEFAULT)
     val settings: StateFlow<IslandSettings> = _settings.asStateFlow()
@@ -190,7 +192,9 @@ object IslandOverlayController {
         _activities.value = listOf(defaultActivity)
         _activeIndex.value = 0
         stateManager.show()
-        stateManager.presentActivity(defaultActivity)
+        if (providerRegistry.activeActivities.value.isEmpty()) {
+            stateManager.presentActivity(defaultActivity)
+        }
 
         val cView = ComposeView(appContext).apply {
             cOwner.attachTo(this)
@@ -622,9 +626,6 @@ object IslandOverlayController {
         val pillColor by pillColor.collectAsState()
         val islandState by stateManager.state.collectAsState()
         val currentSettings by settings.collectAsState()
-        val activities by _activities.collectAsState()
-        val activeIndex by _activeIndex.collectAsState()
-        val activeActivity = activities.getOrNull(activeIndex) ?: defaultActivity
 
         if (islandState is IslandState.Hidden) return
 
@@ -633,6 +634,11 @@ object IslandOverlayController {
         val compactCornerDp = currentSettings.cornerRadiusDp.coerceAtMost(compactHeightDp / 2f)
         val isBlack = pillColor == PillColor.BLACK
         val isIdle = islandState is IslandState.Idle
+        val activeActivity = when (val s = islandState) {
+            is IslandState.Compact -> s.activity
+            is IslandState.Expanded -> s.activity
+            else -> null
+        }
 
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -645,8 +651,10 @@ object IslandOverlayController {
                 morphProgress = 0f,
                 isWhitePill = !isBlack,
                 hapticsEnabled = currentSettings.hapticsEnabled,
-                title = if (isIdle) "Morphix" else activeActivity.title,
-                subtitle = if (isIdle) "Dismissed · Tap to wake" else activeActivity.subtitle.orEmpty(),
+                title = activeActivity?.title ?: "Morphix",
+                subtitle = if (isIdle) "Idle · Tap to wake" else activeActivity?.subtitle.orEmpty(),
+                compactBadge = activeActivity?.compactBadge,
+                accentColor = accentColorFor(activeActivity),
                 showActions = false,
                 onTap = onTap,
                 onLongPress = onLongPress,
@@ -671,11 +679,14 @@ object IslandOverlayController {
         val targetExpanded by isExpanded.collectAsState()
         val showActions by showExpandedActions.collectAsState()
         val currentSettings by settings.collectAsState()
-        val activities by _activities.collectAsState()
-        val activeIndex by _activeIndex.collectAsState()
-        val activeActivity = activities.getOrNull(activeIndex) ?: defaultActivity
 
         if (islandState is IslandState.Hidden) return
+
+        val activeActivity = when (val s = islandState) {
+            is IslandState.Compact -> s.activity
+            is IslandState.Expanded -> s.activity
+            else -> null
+        }
 
         val compactWidthDp = currentSettings.widthDp
         val compactHeightDp = currentSettings.heightDp
@@ -717,8 +728,10 @@ object IslandOverlayController {
                 morphProgress = morphProgress.value,
                 isWhitePill = !isBlack,
                 hapticsEnabled = currentSettings.hapticsEnabled,
-                title = if (isIdle) "Morphix" else activeActivity.title,
-                subtitle = if (isIdle) "Dismissed · Tap to wake" else activeActivity.subtitle.orEmpty(),
+                title = activeActivity?.title ?: "Morphix",
+                subtitle = if (isIdle) "Idle · Tap to wake" else activeActivity?.subtitle.orEmpty(),
+                compactBadge = activeActivity?.compactBadge,
+                accentColor = accentColorFor(activeActivity),
                 showActions = showActions,
                 onTap = onTap,
                 onLongPress = onLongPress,
@@ -727,6 +740,16 @@ object IslandOverlayController {
                 onCollapse = onCollapse,
                 onStop = onStopService
             )
+        }
+    }
+
+    private fun accentColorFor(activity: IslandActivity?): Color {
+        if (activity == null) return MorphixColors.Accent
+        return when (activity.category) {
+            ActivityCategory.BATTERY -> {
+                if (activity.title.startsWith("Low")) MorphixColors.Negative else MorphixColors.Positive
+            }
+            else -> MorphixColors.Accent
         }
     }
 }
@@ -745,6 +768,8 @@ fun MorphixIslandPill(
     hapticsEnabled: Boolean = true,
     title: String = "Morphix",
     subtitle: String = "Island active · Tap to collapse",
+    compactBadge: String? = null,
+    accentColor: Color = MorphixColors.Accent,
     showActions: Boolean = false,
     onTap: () -> Unit = {},
     onLongPress: () -> Unit = {},
@@ -834,7 +859,7 @@ fun MorphixIslandPill(
                 .clipToBounds()
         ) {
             if (choreography.compactAlpha > 0.01f) {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 12.dp)
@@ -843,14 +868,24 @@ fun MorphixIslandPill(
                             scaleX = choreography.compactScale
                             scaleY = choreography.compactScale
                         },
-                    contentAlignment = Alignment.CenterStart
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Box(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(MorphixColors.Accent)
+                            .background(accentColor)
                     )
+                    if (!compactBadge.isNullOrBlank()) {
+                        Text(
+                            text = compactBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
                 }
             }
 
@@ -874,7 +909,7 @@ fun MorphixIslandPill(
                             modifier = Modifier
                                 .size(10.dp)
                                 .clip(CircleShape)
-                                .background(MorphixColors.Accent)
+                                .background(accentColor)
                         )
                         Text(
                             text = title,

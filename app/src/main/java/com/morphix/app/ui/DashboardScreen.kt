@@ -652,7 +652,7 @@ fun DashboardScreen(
             // 7. Feature Status
             DashboardSectionCard(title = "Feature Status") {
                 FeatureStatusRow("Overlay & Cutout Engine", "Ready", ready = true)
-                FeatureStatusRow("Battery & Charging", "Coming later", ready = false)
+                FeatureStatusRow("Battery & Charging", "Ready", ready = true)
                 FeatureStatusRow("Timer & Stopwatch", "Coming later", ready = false)
                 FeatureStatusRow("Music Controls", "Coming later", ready = false)
                 FeatureStatusRow("Notifications", "Coming later", ready = false)

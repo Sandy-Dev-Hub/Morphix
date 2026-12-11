@@ -18,6 +18,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.morphix.app.MainActivity
 import com.morphix.app.permissions.OverlayPermissionHelper
+import com.morphix.app.providers.BatteryActivityProvider
 import com.morphix.app.settings.IslandSettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +97,10 @@ class MorphixOverlayService : Service() {
                             stopOverlayAndSelf()
                             return@launch
                         }
+                        IslandOverlayController.providerRegistry.register(
+                            BatteryActivityProvider(this@MorphixOverlayService)
+                        )
+                        IslandOverlayController.providerRegistry.startAll(serviceScope)
                         _isRunning.value = true
                         repo.settings.collect { updated ->
                             if (!OverlayPermissionHelper.isGranted(this@MorphixOverlayService)) {
@@ -120,6 +125,7 @@ class MorphixOverlayService : Service() {
 
     override fun onDestroy() {
         stopWatchingOverlayPermission()
+        IslandOverlayController.providerRegistry.stopAll()
         settingsJob?.cancel()
         settingsJob = null
         serviceScope.cancel()
@@ -167,6 +173,7 @@ class MorphixOverlayService : Service() {
 
     private fun stopOverlayAndSelf() {
         stopWatchingOverlayPermission()
+        IslandOverlayController.providerRegistry.stopAll()
         settingsJob?.cancel()
         settingsJob = null
         IslandOverlayController.remove(this)

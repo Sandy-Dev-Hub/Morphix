@@ -89,6 +89,10 @@
   - Finalized `ActivityProvider` (`id`, `category`, `requiredPermission`, `isAvailable: StateFlow<Boolean>`, `events: Flow<ProviderEvent>`, `start()`, `stop()`).
   - Implemented `ActivityProviderRegistry` pipelining `ProviderEvent`s into `IslandStateManager` with priority ordering and cleanup.
   - Added `ActivityProviderRegistryTest` with test-only fake providers.
+- **Step 3.2: Battery & charging provider**
+  - Added `compactBadge` to `IslandActivity` and created `BatteryActivityProvider` + `BatteryStatusMapper` using `BroadcastReceiver` (`ACTION_BATTERY_CHANGED`, `ACTION_POWER_CONNECTED`, `ACTION_POWER_DISCONNECTED`, zero polling).
+  - Wired `ActivityProviderRegistry` and `BatteryActivityProvider` into `MorphixOverlayService` and `IslandOverlayController` (showing live `%` badge in compact mode and charger details in expanded mode), and marked `Battery & Charging` as `Ready` in `DashboardScreen`.
+  - Added `BatteryStatusMapperTest`.
 
 ## Decisions
 - Package name set to `com.morphix.app` for the new project.

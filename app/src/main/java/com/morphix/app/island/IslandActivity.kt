@@ -22,5 +22,6 @@ data class IslandActivity(
     val category: ActivityCategory,
     val title: String,
     val subtitle: String? = null,
+    val compactBadge: String? = null,
     val priority: Int = 0
 )
