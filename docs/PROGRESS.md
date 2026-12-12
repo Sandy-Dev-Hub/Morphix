@@ -140,6 +140,10 @@
 - **Step 5.1: GitHub Actions CI**
   - Generated Gradle wrapper (`8.11.1`: `gradlew`, `gradlew.bat`, `gradle/wrapper/*`).
   - Added `.github/workflows/ci.yml` running `testDebugUnitTest`, `lintDebug`, and `assembleDebug` on `main` pushes and PRs, uploading test, lint, and debug APK artifacts.
+- **Step 5.2: Battery, memory & animation performance review**
+  - Added bounded `LruCache` (32 labels, 24 `96x96` icons) in `AppInfoResolver` to eliminate repeated `PackageManager` IPC and `Bitmap` allocations on rapid notification/progress updates.
+  - Optimized `MusicEqualizerWaveform` in `MorphixIslandPill`: moved wave constants out of composable scope, skipped `rememberInfiniteTransition` when paused/reduced-motion, and switched bar scaling from per-frame `Modifier.height(...)` re-layout to `graphicsLayer { scaleY = ... }`.
+  - Verified `TimerActivityProvider` stops its 500 ms ticker when paused/idle or when the screen turns off (`isScreenInteractive`).
 
 ## Decisions
 - Not imitated: biometric prompts and privacy dots (trusted system UI). Headset battery level has no public API.

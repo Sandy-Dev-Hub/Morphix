@@ -451,6 +451,10 @@ fun MorphixIslandPill(
     }
 }
 
+private val WAVE_DURATIONS_MS = intArrayOf(380, 520, 340, 470, 410)
+private val WAVE_MIN_FRACTIONS = floatArrayOf(0.28f, 0.35f, 0.25f, 0.32f, 0.28f)
+private val WAVE_MAX_FRACTIONS = floatArrayOf(0.72f, 1.0f, 0.85f, 0.95f, 0.68f)
+
 @Composable
 private fun MusicEqualizerWaveform(
     isPlaying: Boolean,
@@ -458,30 +462,25 @@ private fun MusicEqualizerWaveform(
     barHeight: Dp
 ) {
     val reducedMotion by rememberSystemReducedMotion()
-    val durations = listOf(380, 520, 340, 470, 410)
-    val minFractions = listOf(0.28f, 0.35f, 0.25f, 0.32f, 0.28f)
-    val maxFractions = listOf(0.72f, 1.0f, 0.85f, 0.95f, 0.68f)
-
-    val transition = rememberInfiniteTransition(label = "musicWave")
-    val barFractions = durations.indices.map { idx ->
-        if (isPlaying && !reducedMotion) {
+    val animate = isPlaying && !reducedMotion
+    val animatedBars = if (animate) {
+        val transition = rememberInfiniteTransition(label = "musicWave")
+        WAVE_DURATIONS_MS.indices.map { idx ->
             transition.animateFloat(
-                initialValue = minFractions[idx],
-                targetValue = maxFractions[idx],
+                initialValue = WAVE_MIN_FRACTIONS[idx],
+                targetValue = WAVE_MAX_FRACTIONS[idx],
                 animationSpec = infiniteRepeatable(
                     animation = tween(
-                        durationMillis = durations[idx],
+                        durationMillis = WAVE_DURATIONS_MS[idx],
                         easing = FastOutSlowInEasing
                     ),
                     repeatMode = RepeatMode.Reverse
                 ),
                 label = "waveBar$idx"
-            ).value
-        } else if (isPlaying) {
-            maxFractions[idx] * 0.7f
-        } else {
-            0.25f
+            )
         }
+    } else {
+        null
     }
 
     Row(
@@ -489,11 +488,15 @@ private fun MusicEqualizerWaveform(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        barFractions.forEach { fraction ->
+        WAVE_DURATIONS_MS.indices.forEach { idx ->
+            val staticFraction = if (isPlaying) WAVE_MAX_FRACTIONS[idx] * 0.7f else 0.25f
             Box(
                 modifier = Modifier
                     .width(2.5.dp)
-                    .height(barHeight * fraction)
+                    .height(barHeight)
+                    .graphicsLayer {
+                        scaleY = animatedBars?.get(idx)?.value ?: staticFraction
+                    }
                     .clip(RoundedCornerShape(50))
                     .background(barColor)
             )
