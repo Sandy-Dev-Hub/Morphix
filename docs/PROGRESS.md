@@ -144,6 +144,9 @@
   - Added bounded `LruCache` (32 labels, 24 `96x96` icons) in `AppInfoResolver` to eliminate repeated `PackageManager` IPC and `Bitmap` allocations on rapid notification/progress updates.
   - Optimized `MusicEqualizerWaveform` in `MorphixIslandPill`: moved wave constants out of composable scope, skipped `rememberInfiniteTransition` when paused/reduced-motion, and switched bar scaling from per-frame `Modifier.height(...)` re-layout to `graphicsLayer { scaleY = ... }`.
   - Verified `TimerActivityProvider` stops its 500 ms ticker when paused/idle or when the screen turns off (`isScreenInteractive`).
+- **Step 5.3: Compatibility checklist**
+  - Audited all `Build.VERSION.SDK_INT` branches across the codebase (`R`, `S`, `TIRAMISU`, `UPSIDE_DOWN_CAKE`).
+  - Created `docs/COMPATIBILITY.md` covering Android 10–16+ and Samsung vs. non-Samsung OEMs, listing `SM_A146B` (Android 15) as tested and marking all other combinations honestly as untested.
 
 ## Decisions
 - Not imitated: biometric prompts and privacy dots (trusted system UI). Headset battery level has no public API.
