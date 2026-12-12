@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import com.morphix.app.island.ActivityCategory
 import com.morphix.app.island.IslandAction
 import com.morphix.app.island.IslandGlyph
+import com.morphix.app.ui.theme.IslandAccent
+import com.morphix.app.ui.theme.IslandThemeStyle
 import com.morphix.app.ui.theme.MorphixColors
 import kotlinx.coroutines.launch
 
@@ -68,6 +70,8 @@ fun MorphixIslandPill(
     cornerRadius: Dp,
     morphProgress: Float,
     isWhitePill: Boolean,
+    islandTheme: IslandThemeStyle = if (isWhitePill) IslandThemeStyle.FROST else IslandThemeStyle.AMOLED,
+    islandAccent: IslandAccent = IslandAccent.BLUE,
     hapticsEnabled: Boolean = true,
     title: String = "Morphix",
     subtitle: String = "Island active · Tap to collapse",
@@ -100,11 +104,12 @@ fun MorphixIslandPill(
     onNotificationDismiss: () -> Unit = {},
     onAction: (IslandAction) -> Unit = {}
 ) {
-    val containerColor = if (isWhitePill) Color.White else Color.Black
-    val contentColor = if (isWhitePill) Color(0xFF111113) else MorphixColors.TextPrimary
-    val secondaryColor = if (isWhitePill) Color(0xFF52525B) else MorphixColors.TextSecondary
-    val borderColor = if (isWhitePill) Color(0xFFD4D4D8) else MorphixColors.SurfaceBorder
-    val actionSurfaceColor = if (isWhitePill) Color(0xFFE4E4E7) else MorphixColors.SurfaceElevated
+    val containerColor = islandTheme.containerColor
+    val contentColor = islandTheme.contentColor
+    val secondaryColor = islandTheme.secondaryColor
+    val borderColor = islandTheme.borderColor
+    val actionSurfaceColor = islandTheme.actionSurfaceColor
+    val resolvedAccentColor = islandAccent.colorFor(islandTheme)
     val choreography = calculateContentChoreography(morphProgress)
     val badge = rememberElapsedLabel(startedAtMs) ?: compactBadge
 
@@ -381,8 +386,8 @@ fun MorphixIslandPill(
                             ) {
                                 IslandActionChip(
                                     label = "Open",
-                                    backgroundColor = MorphixColors.Accent.copy(alpha = 0.22f),
-                                    contentColor = MorphixColors.Accent,
+                                    backgroundColor = resolvedAccentColor.copy(alpha = 0.22f),
+                                    contentColor = resolvedAccentColor,
                                     onClick = onNotificationOpen,
                                     modifier = Modifier.weight(1f)
                                 )

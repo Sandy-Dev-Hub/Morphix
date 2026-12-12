@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,6 +81,8 @@ import com.morphix.app.providers.TimerActivityProvider
 import com.morphix.app.settings.AnimationPreset
 import com.morphix.app.settings.IslandSettings
 import com.morphix.app.settings.IslandSettingsRepository
+import com.morphix.app.ui.theme.IslandAccent
+import com.morphix.app.ui.theme.IslandThemeStyle
 import com.morphix.app.ui.theme.MorphixColors
 import com.morphix.app.ui.theme.MorphixThemeTokens
 import kotlinx.coroutines.launch
@@ -360,6 +364,9 @@ fun DashboardScreen(
                             cornerRadius = previewGeo.cornerAsDp(),
                             morphProgress = previewProgress.value,
                             isWhitePill = savedSettings.isWhitePill,
+                            islandTheme = savedSettings.islandTheme,
+                            islandAccent = savedSettings.accentColor,
+                            accentColor = savedSettings.accentColor.colorFor(savedSettings.islandTheme),
                             hapticsEnabled = savedSettings.hapticsEnabled,
                             title = "Morphix",
                             subtitle = "Preview · Tap or long-press",
@@ -566,41 +573,76 @@ fun DashboardScreen(
                     )
                 }
 
+                Text(
+                    text = "Island theme",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing.sm)
                 ) {
-                    val isBlack = !savedSettings.isWhitePill
-                    if (isBlack) {
-                        Button(
-                            onClick = { updateAppearance(savedSettings.copy(isWhitePill = false)) },
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Black Pill")
+                    IslandThemeStyle.entries.forEach { theme ->
+                        val selected = savedSettings.islandTheme == theme
+                        val onSelect = {
+                            updateAppearance(
+                                savedSettings.copy(
+                                    islandTheme = theme,
+                                    isWhitePill = theme == IslandThemeStyle.FROST
+                                )
+                            )
                         }
-                        OutlinedButton(
-                            onClick = { updateAppearance(savedSettings.copy(isWhitePill = true)) },
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("White Pill")
+                        if (selected) {
+                            Button(
+                                onClick = onSelect,
+                                shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(theme.label, maxLines = 1)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = onSelect,
+                                shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(theme.label, maxLines = 1)
+                            }
                         }
-                    } else {
-                        OutlinedButton(
-                            onClick = { updateAppearance(savedSettings.copy(isWhitePill = false)) },
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Black Pill")
-                        }
-                        Button(
-                            onClick = { updateAppearance(savedSettings.copy(isWhitePill = true)) },
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("White Pill")
-                        }
+                    }
+                }
+
+                Text(
+                    text = "Accent colour · ${savedSettings.accentColor.label}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IslandAccent.entries.forEach { accent ->
+                        val selected = savedSettings.accentColor == accent
+                        val swatchColor = accent.darkSurfaceColor
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .then(
+                                    if (selected) {
+                                        Modifier.border(2.5.dp, Color.White, CircleShape)
+                                    } else {
+                                        Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                    }
+                                )
+                                .clickable {
+                                    updateAppearance(savedSettings.copy(accentColor = accent))
+                                }
+                        )
                     }
                 }
 

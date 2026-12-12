@@ -127,6 +127,11 @@
   - Added `NotificationActivityFormatter` in `NotificationActivityProvider` to hide sender title and message body when Privacy Mode is enabled (showing only the app label and `"Notification content hidden"`), and to update any currently active notification immediately when toggled.
   - Wired `MorphixOverlayService` to pass `privacyModeEnabled` to `NotificationActivityProvider`, added a **Privacy mode** toggle in `DashboardScreen`, and marked `Privacy & Priority Engine` as `Ready`.
   - Added privacy redaction unit tests in `NotificationFilterTest`.
+- **Step 4.4: Custom themes & accent colours**
+  - Added `IslandThemeStyle` (`AMOLED`, `OBSIDIAN`, `FROST`) and `IslandAccent` (`BLUE`, `EMERALD`, `VIOLET`, `AMBER`, `ROSE`, `CYAN`) with surface-aware light/dark accent variants and `ContrastUtils` WCAG 2.1 contrast helpers in `IslandTheme.kt`.
+  - Persisted `islandTheme` and `accentColor` in `IslandSettings` / `IslandSettingsRepository` (with backward compatibility for `isWhitePill`).
+  - Wired `MorphixTheme` (`MainActivity`), `MorphixIslandPill`, `IslandActivityVisuals`, `IslandOverlayController` (compact, expanded, and bubble), and `DashboardScreen` (Live Preview + Theme & Accent pickers).
+  - Added `IslandThemeContrastTest` verifying >= 4.5:1 contrast across all theme and accent combinations.
 
 ## Decisions
 - Not imitated: biometric prompts and privacy dots (trusted system UI). Headset battery level has no public API.

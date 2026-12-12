@@ -32,14 +32,19 @@ import com.morphix.app.island.IslandGlyph
 import com.morphix.app.island.IslandTone
 import com.morphix.app.providers.MusicSessionState
 import com.morphix.app.providers.TimerStopwatchEngine
+import com.morphix.app.ui.theme.IslandAccent
+import com.morphix.app.ui.theme.IslandThemeStyle
 import com.morphix.app.ui.theme.MorphixColors
 import kotlinx.coroutines.delay
 
-internal fun IslandTone.color(): Color = when (this) {
-    IslandTone.ACCENT -> MorphixColors.Accent
-    IslandTone.POSITIVE -> MorphixColors.Positive
-    IslandTone.WARNING -> MorphixColors.Warning
-    IslandTone.NEGATIVE -> MorphixColors.Negative
+internal fun IslandTone.color(
+    accent: IslandAccent = IslandAccent.BLUE,
+    theme: IslandThemeStyle = IslandThemeStyle.AMOLED
+): Color = when (this) {
+    IslandTone.ACCENT -> accent.colorFor(theme)
+    IslandTone.POSITIVE -> if (theme.isLight) Color(0xFF047857) else MorphixColors.Positive
+    IslandTone.WARNING -> if (theme.isLight) Color(0xFFB45309) else MorphixColors.Warning
+    IslandTone.NEGATIVE -> if (theme.isLight) Color(0xFFBE123C) else MorphixColors.Negative
 }
 
 internal fun IslandActivity.displayGlyph(): IslandGlyph? = glyph ?: when (category) {

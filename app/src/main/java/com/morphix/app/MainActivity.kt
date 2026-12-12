@@ -21,6 +21,7 @@ import com.morphix.app.settings.IslandSettingsRepository
 import com.morphix.app.ui.DashboardScreen
 import com.morphix.app.ui.OnboardingScreen
 import com.morphix.app.ui.OverlayPermissionScreen
+import com.morphix.app.ui.theme.IslandAccent
 import com.morphix.app.ui.theme.MorphixTheme
 import kotlinx.coroutines.launch
 
@@ -29,13 +30,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MorphixTheme {
+            val settingsRepo = remember { IslandSettingsRepository(this@MainActivity) }
+            val settings by settingsRepo.settings.collectAsState(initial = null)
+            MorphixTheme(accent = settings?.accentColor ?: IslandAccent.BLUE) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    val settingsRepo = remember { IslandSettingsRepository(this@MainActivity) }
-                    val settings by settingsRepo.settings.collectAsState(initial = null)
                     val scope = rememberCoroutineScope()
                     var showPermissionScreen by rememberSaveable { mutableStateOf(false) }
 

@@ -780,12 +780,17 @@ object IslandOverlayController {
                     .coerceAtMost(currentSettings.heightDp / 2f).dp,
                 morphProgress = 0f,
                 isWhitePill = pillColor == PillColor.WHITE,
+                islandTheme = currentSettings.islandTheme,
+                islandAccent = currentSettings.accentColor,
                 hapticsEnabled = currentSettings.hapticsEnabled,
                 title = activity?.title.orEmpty(),
                 subtitle = activity?.subtitle.orEmpty(),
                 compactBadge = activity?.compactBadge,
                 // The idle pill is plain black, with no indicator.
-                accentColor = activity?.tone?.color() ?: Color.Transparent,
+                accentColor = activity?.tone?.color(
+                    accent = currentSettings.accentColor,
+                    theme = currentSettings.islandTheme
+                ) ?: Color.Transparent,
                 activeCategory = activity?.category,
                 glyph = activity?.displayGlyph(),
                 activityIcon = activity?.icon,
@@ -887,11 +892,16 @@ object IslandOverlayController {
                 cornerRadius = currentGeo.cornerAsDp(),
                 morphProgress = morphProgress.value,
                 isWhitePill = pillColor == PillColor.WHITE,
+                islandTheme = currentSettings.islandTheme,
+                islandAccent = currentSettings.accentColor,
                 hapticsEnabled = currentSettings.hapticsEnabled,
                 title = activity?.title.orEmpty(),
                 subtitle = activity?.subtitle.orEmpty(),
                 compactBadge = activity?.compactBadge,
-                accentColor = activity?.tone?.color() ?: Color.Transparent,
+                accentColor = activity?.tone?.color(
+                    accent = currentSettings.accentColor,
+                    theme = currentSettings.islandTheme
+                ) ?: Color.Transparent,
                 activeCategory = activity?.category,
                 glyph = activity?.displayGlyph(),
                 activityIcon = activity?.icon,
@@ -947,7 +957,7 @@ object IslandOverlayController {
         val pillColor by pillColor.collectAsState()
         val view = LocalView.current
         val activity = secondary ?: return
-        val isWhite = pillColor == PillColor.WHITE
+        val theme = currentSettings.islandTheme
         Surface(
             modifier = Modifier
                 .fillMaxSize()
@@ -967,14 +977,17 @@ object IslandOverlayController {
                     )
                 },
             shape = CircleShape,
-            color = if (isWhite) Color.White else Color.Black,
-            border = BorderStroke(1.dp, if (isWhite) Color(0xFFD4D4D8) else MorphixColors.SurfaceBorder)
+            color = theme.containerColor,
+            border = BorderStroke(1.dp, theme.borderColor)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 IslandActivityIcon(
                     icon = activity.icon,
                     glyph = activity.displayGlyph(),
-                    tint = activity.tone.color(),
+                    tint = activity.tone.color(
+                        accent = currentSettings.accentColor,
+                        theme = theme
+                    ),
                     size = (currentSettings.heightDp * 0.53f).dp
                 )
             }

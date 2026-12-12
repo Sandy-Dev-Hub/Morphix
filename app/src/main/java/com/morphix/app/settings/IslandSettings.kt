@@ -2,6 +2,8 @@ package com.morphix.app.settings
 
 import com.morphix.app.overlay.AnimationSpeed
 import com.morphix.app.overlay.IslandMotionConfig
+import com.morphix.app.ui.theme.IslandAccent
+import com.morphix.app.ui.theme.IslandThemeStyle
 
 enum class AnimationPreset(val label: String) {
     SNAPPY("Snappy"),
@@ -19,6 +21,8 @@ data class IslandSettings(
     val heightDp: Float = 34f,
     val cornerRadiusDp: Float = 17f,
     val isWhitePill: Boolean = false,
+    val islandTheme: IslandThemeStyle = IslandThemeStyle.AMOLED,
+    val accentColor: IslandAccent = IslandAccent.BLUE,
     val animationPreset: AnimationPreset = AnimationPreset.BALANCED,
     val animationSpeed: AnimationSpeed = AnimationSpeed.NORMAL,
     val motionStiffness: Float = IslandMotionConfig.fromPreset(AnimationPreset.BALANCED).stiffness,

@@ -6,10 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 
-private val MorphixDarkColorScheme = darkColorScheme(
-    primary = MorphixColors.Accent,
-    onPrimary = MorphixColors.OnAccent,
-    primaryContainer = MorphixColors.AccentContainer,
+private fun morphixDarkColorScheme(accent: IslandAccent) = darkColorScheme(
+    primary = accent.darkSurfaceColor,
+    onPrimary = accent.onAccentColor,
+    primaryContainer = accent.containerColor,
     onPrimaryContainer = MorphixColors.TextPrimary,
     background = MorphixColors.Black,
     onBackground = MorphixColors.TextPrimary,
@@ -31,11 +31,12 @@ object MorphixThemeTokens {
 
 @Composable
 fun MorphixTheme(
+    accent: IslandAccent = IslandAccent.BLUE,
     content: @Composable () -> Unit
 ) {
     CompositionLocalProvider(LocalMorphixSpacing provides MorphixSpacing()) {
         MaterialTheme(
-            colorScheme = MorphixDarkColorScheme,
+            colorScheme = morphixDarkColorScheme(accent),
             typography = MorphixTypography,
             shapes = MorphixShapes,
             content = content

@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.morphix.app.overlay.AnimationSpeed
+import com.morphix.app.ui.theme.IslandAccent
+import com.morphix.app.ui.theme.IslandThemeStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -29,7 +31,15 @@ class IslandSettingsRepository(private val context: Context) {
             widthDp = prefs[KEY_WIDTH] ?: IslandSettings.DEFAULT.widthDp,
             heightDp = prefs[KEY_HEIGHT] ?: IslandSettings.DEFAULT.heightDp,
             cornerRadiusDp = prefs[KEY_CORNER_RADIUS] ?: IslandSettings.DEFAULT.cornerRadiusDp,
-            isWhitePill = prefs[KEY_IS_WHITE_PILL] ?: IslandSettings.DEFAULT.isWhitePill,
+            isWhitePill = (prefs[KEY_ISLAND_THEME]
+                ?.let { name -> IslandThemeStyle.entries.firstOrNull { it.name == name } }
+                ?: if (prefs[KEY_IS_WHITE_PILL] == true) IslandThemeStyle.FROST else IslandSettings.DEFAULT.islandTheme) == IslandThemeStyle.FROST,
+            islandTheme = prefs[KEY_ISLAND_THEME]
+                ?.let { name -> IslandThemeStyle.entries.firstOrNull { it.name == name } }
+                ?: if (prefs[KEY_IS_WHITE_PILL] == true) IslandThemeStyle.FROST else IslandSettings.DEFAULT.islandTheme,
+            accentColor = prefs[KEY_ACCENT_COLOR]
+                ?.let { name -> IslandAccent.entries.firstOrNull { it.name == name } }
+                ?: IslandSettings.DEFAULT.accentColor,
             animationPreset = prefs[KEY_ANIMATION_PRESET]
                 ?.let { name -> AnimationPreset.entries.firstOrNull { it.name == name } }
                 ?: IslandSettings.DEFAULT.animationPreset,
@@ -73,7 +83,9 @@ class IslandSettingsRepository(private val context: Context) {
             prefs[KEY_WIDTH] = safe.widthDp
             prefs[KEY_HEIGHT] = safe.heightDp
             prefs[KEY_CORNER_RADIUS] = safe.cornerRadiusDp
-            prefs[KEY_IS_WHITE_PILL] = safe.isWhitePill
+            prefs[KEY_IS_WHITE_PILL] = safe.islandTheme == IslandThemeStyle.FROST
+            prefs[KEY_ISLAND_THEME] = safe.islandTheme.name
+            prefs[KEY_ACCENT_COLOR] = safe.accentColor.name
             prefs[KEY_ANIMATION_PRESET] = safe.animationPreset.name
             prefs[KEY_ANIMATION_SPEED] = safe.animationSpeed.name
             prefs[KEY_MOTION_STIFFNESS] = safe.motionStiffness
@@ -114,6 +126,8 @@ class IslandSettingsRepository(private val context: Context) {
             prefs[KEY_HEIGHT] = defaults.heightDp
             prefs[KEY_CORNER_RADIUS] = defaults.cornerRadiusDp
             prefs[KEY_IS_WHITE_PILL] = defaults.isWhitePill
+            prefs[KEY_ISLAND_THEME] = defaults.islandTheme.name
+            prefs[KEY_ACCENT_COLOR] = defaults.accentColor.name
             prefs[KEY_ANIMATION_PRESET] = defaults.animationPreset.name
             prefs[KEY_ANIMATION_SPEED] = defaults.animationSpeed.name
             prefs[KEY_MOTION_STIFFNESS] = defaults.motionStiffness
@@ -138,6 +152,8 @@ class IslandSettingsRepository(private val context: Context) {
         val KEY_HEIGHT = floatPreferencesKey("height_dp")
         val KEY_CORNER_RADIUS = floatPreferencesKey("corner_radius_dp")
         val KEY_IS_WHITE_PILL = booleanPreferencesKey("is_white_pill")
+        val KEY_ISLAND_THEME = stringPreferencesKey("island_theme")
+        val KEY_ACCENT_COLOR = stringPreferencesKey("accent_color")
         val KEY_ANIMATION_PRESET = stringPreferencesKey("animation_preset")
         val KEY_ANIMATION_SPEED = stringPreferencesKey("animation_speed")
         val KEY_MOTION_STIFFNESS = floatPreferencesKey("motion_stiffness")
