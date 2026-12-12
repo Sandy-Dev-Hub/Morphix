@@ -4,9 +4,9 @@ An open-source, adaptive, and extensible Dynamic Island alternative for Android 
 
 ## Preview
 
-| Dynamic Island & Expanded Player | AMOLED Dashboard & Themes |
+| Morphix App (Home) | Dynamic Island & Expanded Player |
 | --- | --- |
-| ![Morphix Dynamic Island Showcase](docs/screenshots/morphix-island-showcase.jpg) | ![Morphix Dashboard Showcase](docs/screenshots/morphix-dashboard-showcase.jpg) |
+| ![Morphix App Home](docs/screenshots/morphix-app-home.png) | ![Morphix Dynamic Island Showcase](docs/screenshots/morphix-island-showcase.jpg) |
 
 ## Privacy & Architecture Principles
 
@@ -27,7 +27,7 @@ An open-source, adaptive, and extensible Dynamic Island alternative for Android 
   - **Notifications:** `NotificationListenerService` alerts with per-app filtering, tap-to-open, and dismiss.
   - **Live Notifications:** Ongoing calls (with Answer/Decline actions), navigation turn/distance updates, and download/task progress.
   - **System Alerts:** Charging/battery, ringer mode (sound/vibrate/silent), and wired/Bluetooth audio device alerts.
-  - **SPIDEY Assistant Bridge:** Optional, off-by-default local broadcast integration (`com.spidey.assistant`) for hands-free voice assistant states.
+  - **SPIDEY Assistant (coming soon):** A voice assistant integration, still in development. See [Spidey](https://github.com/Sandy-Dev-Hub/Spidey).
 - **Priority Engine & Two-Activity Switching** (`island`): Deterministic priority & conflict resolution ([PRIORITY_RULES.md](docs/PRIORITY_RULES.md)), with a secondary side bubble and sideways swipe switching.
 - **Privacy Mode & Custom Themes** (`settings`, `ui.theme`): Optional Privacy Mode hiding notification sender/message text, plus **AMOLED**, **Obsidian**, and **Light Frost** themes with 6 surface-aware accent colours verified for WCAG 2.1 contrast.
 - **Accessibility:** TalkBack labels, section headings, 48 dp touch targets, and font-scaling support.

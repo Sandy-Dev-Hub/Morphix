@@ -125,9 +125,7 @@ class MorphixOverlayService : Service() {
                             privacyMode = initial.privacyModeEnabled
                         )
                         setSystemAlertsEnabled(initial.systemAlertsEnabled)
-                        IslandOverlayController.providerRegistry.register(
-                            TimerActivityProvider
-                        )
+                        setTimerEnabled(initial.timerEnabled)
                         IslandOverlayController.providerRegistry.register(
                             MusicActivityProvider
                         )
@@ -137,9 +135,11 @@ class MorphixOverlayService : Service() {
                         IslandOverlayController.providerRegistry.register(
                             LiveNotificationProvider
                         )
-                        IslandOverlayController.providerRegistry.register(
-                            SpideyActivityProvider
-                        )
+                        if (SpideyActivityProvider.IS_RELEASED) {
+                            IslandOverlayController.providerRegistry.register(
+                                SpideyActivityProvider
+                            )
+                        }
                         IslandOverlayController.providerRegistry.startAll(serviceScope)
                         if (!isStickyRestart) IslandOverlayController.presentWelcome()
                         _isRunning.value = true
@@ -162,6 +162,7 @@ class MorphixOverlayService : Service() {
                                     privacyMode = updated.privacyModeEnabled
                                 )
                                 setSystemAlertsEnabled(updated.systemAlertsEnabled)
+                                setTimerEnabled(updated.timerEnabled)
                                 IslandOverlayController.applySettings(
                                     this@MorphixOverlayService,
                                     updated
@@ -190,6 +191,16 @@ class MorphixOverlayService : Service() {
         _isRunning.value = false
         Log.d(TAG, "MorphixOverlayService destroyed")
         super.onDestroy()
+    }
+
+    private fun setTimerEnabled(enabled: Boolean) {
+        val registry = IslandOverlayController.providerRegistry
+        val isRegistered = registry.providers.value.any { it.id == TimerActivityProvider.id }
+        if (enabled && !isRegistered) {
+            registry.register(TimerActivityProvider)
+        } else if (!enabled && isRegistered) {
+            registry.unregister(TimerActivityProvider.id)
+        }
     }
 
     /** Adds or removes the charging, ringer and headphone alerts. */

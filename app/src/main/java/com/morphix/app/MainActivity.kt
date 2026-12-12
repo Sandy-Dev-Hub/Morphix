@@ -72,6 +72,8 @@ class MainActivity : ComponentActivity() {
 
                         else -> {
                             DashboardScreen(
+                                savedSettings = loaded,
+                                repository = settingsRepo,
                                 onOpenPermissionScreen = { showPermissionScreen = true },
                                 onReplayOnboarding = {
                                     scope.launch {

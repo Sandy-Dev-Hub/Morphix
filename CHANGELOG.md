@@ -19,5 +19,5 @@ All notable changes to **Morphix: Beyond the Notch** are documented in this file
   - Two-activity side bubble and sideways swipe switching
   - **Privacy mode** to hide notification sender and message text
   - Custom island themes (`AMOLED`, `Obsidian`, `Light Frost`) and 6 surface-aware accent colours verified for WCAG 2.1 contrast
-  - Optional local **SPIDEY** assistant broadcast bridge (`com.spidey.assistant`)
+  - **SPIDEY** assistant shown as coming soon; its broadcast bridge is not active in this build
 - **Release Readiness:** GitHub Actions CI (`testDebugUnitTest`, `lintDebug`, `assembleDebug`), memory/animation optimizations, compatibility checklist, and TalkBack accessibility pass.

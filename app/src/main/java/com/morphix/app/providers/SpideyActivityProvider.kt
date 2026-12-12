@@ -146,6 +146,14 @@ object SpideyStateMapper {
  */
 object SpideyActivityProvider : ActivityProvider {
 
+    /**
+     * SPIDEY is still in development, so the app presents it as upcoming and the overlay service
+     * does not register this bridge. Set to true when SPIDEY ships.
+     */
+    const val IS_RELEASED = false
+
+    const val PROJECT_URL = "https://github.com/Sandy-Dev-Hub/Spidey"
+
     const val ACTIVITY_ID = "morphix-spidey"
     const val SPIDEY_PACKAGE = "com.spidey.assistant"
     const val ACTION_SPIDEY_STATE = "com.morphix.app.action.SPIDEY_STATE"

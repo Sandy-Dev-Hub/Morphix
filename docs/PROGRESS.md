@@ -154,6 +154,15 @@
   - Updated `README.md` for v1.0 with generated showcase images in `docs/screenshots/` (`morphix-island-showcase.jpg`, `morphix-dashboard-showcase.jpg`), `./gradlew` build instructions, and accurate feature/limitation lists.
   - Added `PRIVACY.md`, `CONTRIBUTING.md`, and `CHANGELOG.md`.
   - Noted planned post-1.0 UI improvement: reorganize the single-page Dashboard into 4 dedicated sections/tabs (Home, Colour/Appearance, Features, About).
+- **Step 5.6: Signed APK and AAB**
+  - Updated `app/build.gradle.kts` (`versionCode = 1`, `versionName = "1.0.0"`, `isMinifyEnabled = true`, `isShrinkResources = true`) with release signing loaded from gitignored `keystore.properties` or `MORPHIX_*` env vars.
+  - Added `keystore.properties.example` and ensured `keystore.properties`, `*.jks`, `*.keystore`, `*.p12`, `*.pkcs12` are gitignored.
+  - Generated local release keystore outside the repo (`C:\Users\cvbha\.morphix-release\morphix-release.jks`) and built signed `app-release.apk` and `app-release.aab`.
+
+- **Step 5.8: Dashboard redesign** (checked on Samsung SM_A146B, Android 15)
+  - Five tabs (Home, Studio, Activities, Alerts, Settings) with detail pages, following the user's design image. Google Sans (OFL) and Material Icons (Apache 2.0).
+  - SPIDEY shown as upcoming; its cards open https://github.com/Sandy-Dev-Hub/Spidey. The bridge stays in the code but is not registered (`SpideyActivityProvider.IS_RELEASED = false`).
+  - Added a Timer & Stopwatch switch, an app picker for notification filters, six accent colours matching the design, and `IslandRestoreReceiver` to restart the island after an app update.
 
 ## Decisions
 - Not imitated: biometric prompts and privacy dots (trusted system UI). Headset battery level has no public API.

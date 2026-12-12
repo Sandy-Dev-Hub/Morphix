@@ -13,7 +13,7 @@ All data accessed by Morphix stays strictly in memory or in local Android DataSt
 - **Display & Geometry Settings:** Pill offset, size, corner radius, theme, accent colour, and animation preferences are stored locally in DataStore (`morphix_island_settings`).
 - **Notifications & Live Activities (Optional):** If you grant Notification Listener access and enable Notifications or Live Activities, Morphix reads active notification titles, text, and icons solely to render them in the overlay island and launch the source app when tapped. Notification content is **never logged, persisted to disk, or uploaded**.
 - **Media Playback (Optional):** If enabled, Morphix reads active `MediaSession` metadata (track title, artist, artwork, playback state) solely to display media controls in the island. Media metadata is **never logged or uploaded**.
-- **SPIDEY Assistant Bridge (Optional):** Off by default. If enabled, Morphix listens only for local explicit broadcasts from `com.spidey.assistant` and never logs voice or assistant text.
+- **SPIDEY Assistant (coming soon):** Not active in this build. Morphix does not listen for any SPIDEY messages.
 
 ## 3. Privacy Mode
 You can enable **Privacy mode** in Morphix → **Notifications** at any time to hide notification sender names and message text in the island.

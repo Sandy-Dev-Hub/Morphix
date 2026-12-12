@@ -33,6 +33,14 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".overlay.IslandRestoreReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".overlay.MorphixOverlayService"
             android:exported="false"

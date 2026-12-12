@@ -27,20 +27,20 @@ enum class IslandThemeStyle(
     OBSIDIAN(
         label = "Obsidian",
         isLight = false,
-        containerHex = 0xFF12141A,
+        containerHex = 0xFF1C2025,
         contentHex = 0xFFF5F5F7,
         secondaryHex = 0xFF9CA3AF,
-        borderHex = 0xFF2C3240,
-        actionSurfaceHex = 0xFF1E222C
+        borderHex = 0xFF363C45,
+        actionSurfaceHex = 0xFF2A2F36
     ),
     FROST(
-        label = "Light Frost",
+        label = "Light",
         isLight = true,
-        containerHex = 0xFFFFFFFF,
+        containerHex = 0xFFFFF0E2,
         contentHex = 0xFF111113,
-        secondaryHex = 0xFF52525B,
-        borderHex = 0xFFD4D4D8,
-        actionSurfaceHex = 0xFFE4E4E7
+        secondaryHex = 0xFF5C534B,
+        borderHex = 0xFFE0CFBE,
+        actionSurfaceHex = 0xFFF0DDCB
     );
 
     val containerColor: Color get() = Color(containerHex)
@@ -52,7 +52,7 @@ enum class IslandThemeStyle(
 
 /**
  * Curated accent colours with surface-aware variants so contrast stays readable
- * on both dark (AMOLED / Obsidian) and light (Light Frost) island themes.
+ * on both dark (AMOLED / Obsidian) and light (Light) island themes.
  */
 enum class IslandAccent(
     val label: String,
@@ -63,45 +63,45 @@ enum class IslandAccent(
 ) {
     BLUE(
         label = "Blue",
-        darkSurfaceHex = 0xFF5E9CFF,
+        darkSurfaceHex = 0xFF7EA7EC,
         lightSurfaceHex = 0xFF1D4ED8,
-        containerHex = 0xFF16243D,
-        onAccentHex = 0xFF000B1F
-    ),
-    EMERALD(
-        label = "Emerald",
-        darkSurfaceHex = 0xFF34D399,
-        lightSurfaceHex = 0xFF047857,
-        containerHex = 0xFF0F2D22,
-        onAccentHex = 0xFF001A10
+        containerHex = 0xFF1A2740,
+        onAccentHex = 0xFF0B1426
     ),
     VIOLET(
         label = "Violet",
-        darkSurfaceHex = 0xFFA78BFA,
+        darkSurfaceHex = 0xFF9C86C6,
         lightSurfaceHex = 0xFF6D28D9,
-        containerHex = 0xFF23193D,
-        onAccentHex = 0xFF100526
-    ),
-    AMBER(
-        label = "Amber",
-        darkSurfaceHex = 0xFFFBBF24,
-        lightSurfaceHex = 0xFFB45309,
-        containerHex = 0xFF36250B,
-        onAccentHex = 0xFF1F1200
+        containerHex = 0xFF282038,
+        onAccentHex = 0xFF120A20
     ),
     ROSE(
         label = "Rose",
-        darkSurfaceHex = 0xFFFB7185,
+        darkSurfaceHex = 0xFFD9908A,
         lightSurfaceHex = 0xFFBE123C,
-        containerHex = 0xFF3B131D,
-        onAccentHex = 0xFF210008
+        containerHex = 0xFF3A2220,
+        onAccentHex = 0xFF240C0A
     ),
-    CYAN(
-        label = "Cyan",
-        darkSurfaceHex = 0xFF22D3EE,
-        lightSurfaceHex = 0xFF0E7490,
-        containerHex = 0xFF0D2B33,
-        onAccentHex = 0xFF00171C
+    AMBER(
+        label = "Amber",
+        darkSurfaceHex = 0xFFD6A276,
+        lightSurfaceHex = 0xFF9A4A08,
+        containerHex = 0xFF38281A,
+        onAccentHex = 0xFF221305
+    ),
+    EMERALD(
+        label = "Green",
+        darkSurfaceHex = 0xFF82B475,
+        lightSurfaceHex = 0xFF047857,
+        containerHex = 0xFF1F2E1B,
+        onAccentHex = 0xFF0B1A07
+    ),
+    SILVER(
+        label = "Silver",
+        darkSurfaceHex = 0xFFB9B5B1,
+        lightSurfaceHex = 0xFF57534E,
+        containerHex = 0xFF2C2A29,
+        onAccentHex = 0xFF161413
     );
 
     fun colorFor(theme: IslandThemeStyle): Color =

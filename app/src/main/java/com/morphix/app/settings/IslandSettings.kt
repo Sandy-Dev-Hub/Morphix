@@ -32,11 +32,14 @@ data class IslandSettings(
     val notificationsEnabled: Boolean = false,
     val liveActivitiesEnabled: Boolean = false,
     val systemAlertsEnabled: Boolean = true,
+    val timerEnabled: Boolean = true,
     val spideyEnabled: Boolean = false,
     val privacyModeEnabled: Boolean = false,
     val showIdlePill: Boolean = false,
     val alertDurationMs: Int = DEFAULT_ALERT_DURATION_MS,
     val blockedNotificationPackages: Set<String> = emptySet(),
+    /** Apps the user added to the filter list. Listing an app does not block it. */
+    val listedNotificationPackages: Set<String> = emptySet(),
     val hasCompletedOnboarding: Boolean = false,
     val isIslandEnabled: Boolean = false
 ) {

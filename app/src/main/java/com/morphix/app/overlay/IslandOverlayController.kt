@@ -460,8 +460,9 @@ object IslandOverlayController {
             ActivityCategory.SYSTEM,
             ActivityCategory.BLUETOOTH ->
                 SourceAppLauncher.launch(appContext, Intent(Settings.ACTION_SOUND_SETTINGS))
-            ActivityCategory.ASSISTANT -> SpideyActivityProvider.openSourceApp()
-            else -> {
+            else -> if (activity.id == SpideyActivityProvider.ACTIVITY_ID) {
+                SpideyActivityProvider.openSourceApp()
+            } else {
                 openMainApp(appContext)
                 true
             }
