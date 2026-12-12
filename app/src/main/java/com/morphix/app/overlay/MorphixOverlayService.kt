@@ -110,7 +110,8 @@ class MorphixOverlayService : Service() {
                         NotificationActivityProvider.attachContext(this@MorphixOverlayService)
                         NotificationActivityProvider.updateConfig(
                             enabled = initial.notificationsEnabled,
-                            blocked = initial.blockedNotificationPackages
+                            blocked = initial.blockedNotificationPackages,
+                            privacyMode = initial.privacyModeEnabled
                         )
                         LiveNotificationProvider.attachContext(this@MorphixOverlayService)
                         LiveNotificationProvider.updateConfig(
@@ -140,7 +141,8 @@ class MorphixOverlayService : Service() {
                                 MusicActivityProvider.setEnabled(updated.musicEnabled)
                                 NotificationActivityProvider.updateConfig(
                                     enabled = updated.notificationsEnabled,
-                                    blocked = updated.blockedNotificationPackages
+                                    blocked = updated.blockedNotificationPackages,
+                                    privacyMode = updated.privacyModeEnabled
                                 )
                                 LiveNotificationProvider.updateConfig(
                                     enabled = updated.liveActivitiesEnabled,

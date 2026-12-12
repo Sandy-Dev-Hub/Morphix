@@ -120,6 +120,13 @@
   - Extracted pure-Kotlin `PriorityEngine` (`order()`, `resolve()`, `PriorityResolution`) with deterministic tie-breaking (`priority` -> `sequence` -> `id`) and delegated `ActivityProviderRegistry` conflict/focus resolution to it.
   - Documented all priority tiers, conflict rules, expanded-card protection, transient expiry, pinned focus, and secondary bubble rules in `docs/PRIORITY_RULES.md`.
   - Added `PriorityEngineTest` covering conflicts, tie-breaking, expanded-card protection, and transient expiry/restore.
+- **Step 4.2: Two-activity layout and switching** (skipped — already covered in Step 3.6)
+  - Side bubble (`secondaryActivity`), sideways swipe (`cycle`), and bubble tap/long-press were already built and verified in Step 3.6.
+- **Step 4.3: Privacy mode**
+  - Added `privacyModeEnabled` to `IslandSettings` and `IslandSettingsRepository` (DataStore persistence + reset).
+  - Added `NotificationActivityFormatter` in `NotificationActivityProvider` to hide sender title and message body when Privacy Mode is enabled (showing only the app label and `"Notification content hidden"`), and to update any currently active notification immediately when toggled.
+  - Wired `MorphixOverlayService` to pass `privacyModeEnabled` to `NotificationActivityProvider`, added a **Privacy mode** toggle in `DashboardScreen`, and marked `Privacy & Priority Engine` as `Ready`.
+  - Added privacy redaction unit tests in `NotificationFilterTest`.
 
 ## Decisions
 - Not imitated: biometric prompts and privacy dots (trusted system UI). Headset battery level has no public API.

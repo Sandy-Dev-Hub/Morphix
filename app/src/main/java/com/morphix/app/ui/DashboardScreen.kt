@@ -1000,6 +1000,14 @@ fun DashboardScreen(
                         Text("Grant Notification Access")
                     }
                 }
+                SettingSwitch(
+                    title = "Privacy mode",
+                    description = "Hide notification sender and message text in the island",
+                    checked = savedSettings.privacyModeEnabled,
+                    onCheckedChange = { enabled ->
+                        updateSettings(savedSettings.copy(privacyModeEnabled = enabled))
+                    }
+                )
                 if (seenNotificationApps.isNotEmpty() || savedSettings.blockedNotificationPackages.isNotEmpty()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     Text(
@@ -1065,7 +1073,7 @@ fun DashboardScreen(
                     ready = hasNotificationAccess
                 )
                 FeatureStatusRow("Silent Mode & Headphones", "Ready", ready = true)
-                FeatureStatusRow("Privacy & Priority Engine", "Coming later", ready = false)
+                FeatureStatusRow("Privacy & Priority Engine", "Ready", ready = true)
             }
 
             // 8. Settings & Diagnostics

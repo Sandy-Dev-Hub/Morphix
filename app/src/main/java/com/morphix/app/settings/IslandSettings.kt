@@ -28,6 +28,7 @@ data class IslandSettings(
     val notificationsEnabled: Boolean = false,
     val liveActivitiesEnabled: Boolean = false,
     val systemAlertsEnabled: Boolean = true,
+    val privacyModeEnabled: Boolean = false,
     val showIdlePill: Boolean = false,
     val alertDurationMs: Int = DEFAULT_ALERT_DURATION_MS,
     val blockedNotificationPackages: Set<String> = emptySet(),

@@ -62,6 +62,47 @@ object NotificationFilter {
 }
 
 /**
+ * Formats notification content for the island, redacting sender and message text
+ * when Privacy Mode is enabled.
+ */
+object NotificationActivityFormatter {
+    const val HIDDEN_CONTENT_SUBTITLE = "Notification content hidden"
+
+    fun format(
+        appLabel: String,
+        title: String,
+        text: String,
+        privacyModeEnabled: Boolean,
+        icon: Bitmap? = null
+    ): IslandActivity {
+        val safeAppLabel = appLabel.ifBlank { "Notification" }
+        return if (privacyModeEnabled) {
+            IslandActivity(
+                id = NotificationActivityProvider.ACTIVITY_ID,
+                category = ActivityCategory.NOTIFICATION,
+                title = safeAppLabel,
+                subtitle = HIDDEN_CONTENT_SUBTITLE,
+                compactBadge = "New",
+                priority = IslandPriority.NOTIFICATION,
+                isTransient = true,
+                icon = icon
+            )
+        } else {
+            IslandActivity(
+                id = NotificationActivityProvider.ACTIVITY_ID,
+                category = ActivityCategory.NOTIFICATION,
+                title = title,
+                subtitle = "$safeAppLabel · $text",
+                compactBadge = "New",
+                priority = IslandPriority.NOTIFICATION,
+                isTransient = true,
+                icon = icon
+            )
+        }
+    }
+}
+
+/**
  * Notification provider driven by [MorphixNotificationListenerService].
  * Never logs or uploads notification content.
  */
@@ -91,17 +132,32 @@ object NotificationActivityProvider : ActivityProvider {
     private var appContext: Context? = null
     private var enabledByUser: Boolean = false
     private var blockedPackages: Set<String> = emptySet()
+    private var privacyModeEnabled: Boolean = false
 
     fun attachContext(context: Context) {
         appContext = context.applicationContext
     }
 
-    fun updateConfig(enabled: Boolean, blocked: Set<String>) {
+    fun updateConfig(enabled: Boolean, blocked: Set<String>, privacyMode: Boolean = false) {
+        val privacyChanged = privacyModeEnabled != privacyMode
         enabledByUser = enabled
         blockedPackages = blocked
+        privacyModeEnabled = privacyMode
         val current = _currentNotification.value
         if (!enabled || (current != null && current.packageName in blocked)) {
             clearNotification()
+        } else if (privacyChanged && current != null) {
+            _events.tryEmit(
+                ProviderEvent.ActivityUpdated(
+                    NotificationActivityFormatter.format(
+                        appLabel = current.appLabel,
+                        title = current.title,
+                        text = current.text,
+                        privacyModeEnabled = privacyModeEnabled,
+                        icon = current.appIcon
+                    )
+                )
+            )
         }
     }
 
@@ -181,14 +237,11 @@ object NotificationActivityProvider : ActivityProvider {
         _currentNotification.value = data
         _events.tryEmit(
             ProviderEvent.ActivityUpdated(
-                IslandActivity(
-                    id = ACTIVITY_ID,
-                    category = ActivityCategory.NOTIFICATION,
+                NotificationActivityFormatter.format(
+                    appLabel = appLabel,
                     title = title,
-                    subtitle = "$appLabel · $text",
-                    compactBadge = "New",
-                    priority = IslandPriority.NOTIFICATION,
-                    isTransient = true,
+                    text = text,
+                    privacyModeEnabled = privacyModeEnabled,
                     icon = appIcon
                 )
             )

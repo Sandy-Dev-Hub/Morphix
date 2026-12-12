@@ -1,5 +1,6 @@
 package com.morphix.app.providers
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -76,5 +77,46 @@ class NotificationFilterTest {
                 blockedPackages = blocked
             )
         )
+    }
+
+    @Test
+    fun privacyModeRedactsNotificationTitleAndText() {
+        val redacted = NotificationActivityFormatter.format(
+            appLabel = "WhatsApp",
+            title = "Alice",
+            text = "Meet me at 5pm, secret code 1234",
+            privacyModeEnabled = true
+        )
+        assertEquals("WhatsApp", redacted.title)
+        assertEquals(NotificationActivityFormatter.HIDDEN_CONTENT_SUBTITLE, redacted.subtitle)
+        assertEquals("New", redacted.compactBadge)
+        assertFalse(redacted.title.contains("Alice"))
+        assertFalse(redacted.subtitle.orEmpty().contains("Meet me"))
+        assertFalse(redacted.subtitle.orEmpty().contains("1234"))
+    }
+
+    @Test
+    fun privacyModeOffPreservesNotificationTitleAndText() {
+        val normal = NotificationActivityFormatter.format(
+            appLabel = "WhatsApp",
+            title = "Alice",
+            text = "Hello!",
+            privacyModeEnabled = false
+        )
+        assertEquals("Alice", normal.title)
+        assertEquals("WhatsApp · Hello!", normal.subtitle)
+        assertEquals("New", normal.compactBadge)
+    }
+
+    @Test
+    fun privacyModeUsesFallbackLabelWhenAppLabelIsBlank() {
+        val redacted = NotificationActivityFormatter.format(
+            appLabel = "",
+            title = "Bank OTP",
+            text = "998877",
+            privacyModeEnabled = true
+        )
+        assertEquals("Notification", redacted.title)
+        assertEquals(NotificationActivityFormatter.HIDDEN_CONTENT_SUBTITLE, redacted.subtitle)
     }
 }
