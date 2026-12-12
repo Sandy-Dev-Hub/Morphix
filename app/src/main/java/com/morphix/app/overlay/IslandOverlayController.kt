@@ -58,6 +58,7 @@ import com.morphix.app.permissions.SourceAppLauncher
 import com.morphix.app.providers.LiveNotificationProvider
 import com.morphix.app.providers.MusicActivityProvider
 import com.morphix.app.providers.NotificationActivityProvider
+import com.morphix.app.providers.SpideyActivityProvider
 import com.morphix.app.providers.TimerActivityProvider
 import com.morphix.app.settings.AnimationPreset
 import com.morphix.app.settings.IslandSettings
@@ -459,6 +460,7 @@ object IslandOverlayController {
             ActivityCategory.SYSTEM,
             ActivityCategory.BLUETOOTH ->
                 SourceAppLauncher.launch(appContext, Intent(Settings.ACTION_SOUND_SETTINGS))
+            ActivityCategory.ASSISTANT -> SpideyActivityProvider.openSourceApp()
             else -> {
                 openMainApp(appContext)
                 true
@@ -933,7 +935,13 @@ object IslandOverlayController {
                 onNotificationOpen = onTap,
                 onNotificationDismiss = { dismissCurrent() },
                 onAction = { action ->
-                    activity?.let { LiveNotificationProvider.performAction(it.id, action.index) }
+                    val current = activity ?: return@MorphixIslandPill
+                    if (current.category == ActivityCategory.ASSISTANT) {
+                        SpideyActivityProvider.performAction(action.index)
+                        collapseCard()
+                    } else {
+                        LiveNotificationProvider.performAction(current.id, action.index)
+                    }
                 }
             )
         }

@@ -24,6 +24,7 @@ import com.morphix.app.providers.LiveNotificationProvider
 import com.morphix.app.providers.MusicActivityProvider
 import com.morphix.app.providers.NotificationActivityProvider
 import com.morphix.app.providers.RingerModeProvider
+import com.morphix.app.providers.SpideyActivityProvider
 import com.morphix.app.providers.TimerActivityProvider
 import com.morphix.app.settings.IslandSettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -118,6 +119,11 @@ class MorphixOverlayService : Service() {
                             enabled = initial.liveActivitiesEnabled,
                             blocked = initial.blockedNotificationPackages
                         )
+                        SpideyActivityProvider.attachContext(this@MorphixOverlayService)
+                        SpideyActivityProvider.updateConfig(
+                            enabled = initial.spideyEnabled,
+                            privacyMode = initial.privacyModeEnabled
+                        )
                         setSystemAlertsEnabled(initial.systemAlertsEnabled)
                         IslandOverlayController.providerRegistry.register(
                             TimerActivityProvider
@@ -130,6 +136,9 @@ class MorphixOverlayService : Service() {
                         )
                         IslandOverlayController.providerRegistry.register(
                             LiveNotificationProvider
+                        )
+                        IslandOverlayController.providerRegistry.register(
+                            SpideyActivityProvider
                         )
                         IslandOverlayController.providerRegistry.startAll(serviceScope)
                         if (!isStickyRestart) IslandOverlayController.presentWelcome()
@@ -147,6 +156,10 @@ class MorphixOverlayService : Service() {
                                 LiveNotificationProvider.updateConfig(
                                     enabled = updated.liveActivitiesEnabled,
                                     blocked = updated.blockedNotificationPackages
+                                )
+                                SpideyActivityProvider.updateConfig(
+                                    enabled = updated.spideyEnabled,
+                                    privacyMode = updated.privacyModeEnabled
                                 )
                                 setSystemAlertsEnabled(updated.systemAlertsEnabled)
                                 IslandOverlayController.applySettings(

@@ -9,6 +9,7 @@
 
     <!-- Needed to show the name and icon of an app behind a notification, and to open it. -->
     <queries>
+        <package android:name="com.spidey.assistant" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

@@ -31,7 +31,8 @@ enum class IslandGlyph {
     CALL,
     NAVIGATION,
     DOWNLOAD,
-    MUSIC
+    MUSIC,
+    MIC
 }
 
 enum class IslandTone { ACCENT, POSITIVE, WARNING, NEGATIVE }
@@ -57,6 +58,7 @@ object IslandPriority {
     const val LOW_BATTERY = 80
     const val SYSTEM_ALERT = 75
     const val NOTIFICATION = 70
+    const val ASSISTANT = 60
 
     const val ONGOING_CALL = 50
     const val NAVIGATION = 45

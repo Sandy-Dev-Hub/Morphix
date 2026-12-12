@@ -60,6 +60,8 @@ class IslandSettingsRepository(private val context: Context) {
                 ?: IslandSettings.DEFAULT.liveActivitiesEnabled,
             systemAlertsEnabled = prefs[KEY_SYSTEM_ALERTS_ENABLED]
                 ?: IslandSettings.DEFAULT.systemAlertsEnabled,
+            spideyEnabled = prefs[KEY_SPIDEY_ENABLED]
+                ?: IslandSettings.DEFAULT.spideyEnabled,
             privacyModeEnabled = prefs[KEY_PRIVACY_MODE_ENABLED]
                 ?: IslandSettings.DEFAULT.privacyModeEnabled,
             showIdlePill = prefs[KEY_SHOW_IDLE_PILL]
@@ -95,6 +97,7 @@ class IslandSettingsRepository(private val context: Context) {
             prefs[KEY_NOTIFICATIONS_ENABLED] = safe.notificationsEnabled
             prefs[KEY_LIVE_ACTIVITIES_ENABLED] = safe.liveActivitiesEnabled
             prefs[KEY_SYSTEM_ALERTS_ENABLED] = safe.systemAlertsEnabled
+            prefs[KEY_SPIDEY_ENABLED] = safe.spideyEnabled
             prefs[KEY_PRIVACY_MODE_ENABLED] = safe.privacyModeEnabled
             prefs[KEY_SHOW_IDLE_PILL] = safe.showIdlePill
             prefs[KEY_ALERT_DURATION_MS] = safe.alertDurationMs
@@ -137,6 +140,7 @@ class IslandSettingsRepository(private val context: Context) {
             prefs[KEY_NOTIFICATIONS_ENABLED] = defaults.notificationsEnabled
             prefs[KEY_LIVE_ACTIVITIES_ENABLED] = defaults.liveActivitiesEnabled
             prefs[KEY_SYSTEM_ALERTS_ENABLED] = defaults.systemAlertsEnabled
+            prefs[KEY_SPIDEY_ENABLED] = defaults.spideyEnabled
             prefs[KEY_PRIVACY_MODE_ENABLED] = defaults.privacyModeEnabled
             prefs[KEY_SHOW_IDLE_PILL] = defaults.showIdlePill
             prefs[KEY_ALERT_DURATION_MS] = defaults.alertDurationMs
@@ -163,6 +167,7 @@ class IslandSettingsRepository(private val context: Context) {
         val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val KEY_LIVE_ACTIVITIES_ENABLED = booleanPreferencesKey("live_activities_enabled")
         val KEY_SYSTEM_ALERTS_ENABLED = booleanPreferencesKey("system_alerts_enabled")
+        val KEY_SPIDEY_ENABLED = booleanPreferencesKey("spidey_enabled")
         val KEY_PRIVACY_MODE_ENABLED = booleanPreferencesKey("privacy_mode_enabled")
         val KEY_SHOW_IDLE_PILL = booleanPreferencesKey("show_idle_pill")
         val KEY_ALERT_DURATION_MS = intPreferencesKey("alert_duration_ms")

@@ -132,6 +132,11 @@
   - Persisted `islandTheme` and `accentColor` in `IslandSettings` / `IslandSettingsRepository` (with backward compatibility for `isWhitePill`).
   - Wired `MorphixTheme` (`MainActivity`), `MorphixIslandPill`, `IslandActivityVisuals`, `IslandOverlayController` (compact, expanded, and bubble), and `DashboardScreen` (Live Preview + Theme & Accent pickers).
   - Added `IslandThemeContrastTest` verifying >= 4.5:1 contrast across all theme and accent combinations.
+- **Step 4.5: SPIDEY integration (Morphix side)**
+  - Added `SpideyActivityProvider` + `SpideyStateMapper` (`com.morphix.app.action.SPIDEY_STATE` -> `com.spidey.assistant.action.MORPHIX_COMMAND`) with sender-package verification, rate limiting, Privacy Mode redaction, and zero polling/internet/accessibility in Morphix.
+  - Added `IslandPriority.ASSISTANT` (`60`) and `IslandGlyph.MIC` in `IslandActivity.kt` / `IslandActivityVisuals.kt`.
+  - Added `spideyEnabled` to `IslandSettings` / `IslandSettingsRepository`, `<package android:name="com.spidey.assistant" />` to `AndroidManifest.xml`, and wired `MorphixOverlayService`, `IslandOverlayController`, and `DashboardScreen`.
+  - Added `SpideyActivityProviderTest` covering state mapping, Privacy Mode redaction, and sender verification.
 
 ## Decisions
 - Not imitated: biometric prompts and privacy dots (trusted system UI). Headset battery level has no public API.

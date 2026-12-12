@@ -56,6 +56,7 @@ internal fun IslandActivity.displayGlyph(): IslandGlyph? = glyph ?: when (catego
     ActivityCategory.NAVIGATION -> IslandGlyph.NAVIGATION
     ActivityCategory.CALL -> IslandGlyph.CALL
     ActivityCategory.PROGRESS -> IslandGlyph.DOWNLOAD
+    ActivityCategory.ASSISTANT -> IslandGlyph.MIC
     else -> null
 }
 
@@ -168,6 +169,10 @@ private val IslandGlyph.pathData: String
                 " -9.39,0 -17,-7.61 -17,-17 0,-0.55 0.45,-1 1,-1h3.5c0.55,0 1,0.45 1,1" +
                 " 0,1.25 0.2,2.45 0.57,3.57 0.11,0.35 0.03,0.74 -0.25,1.02l-2.2,2.2z"
         IslandGlyph.NAVIGATION -> "M12,2L4.5,20.29l0.71,0.71L12,18l6.79,3 0.71,-0.71z"
+        IslandGlyph.MIC ->
+            "M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3z" +
+                "M17,11c0,2.76 -2.24,5 -5,5s-5,-2.24 -5,-5H5c0,3.53 2.61,6.43 6,6.92V21h2v-3.08" +
+                "c3.39,-0.49 6,-3.39 6,-6.92h-2z"
         IslandGlyph.DOWNLOAD -> "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z"
         IslandGlyph.MUSIC ->
             "M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7" +

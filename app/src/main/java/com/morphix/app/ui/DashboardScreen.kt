@@ -77,6 +77,7 @@ import com.morphix.app.permissions.rememberOverlayPermissionState
 import com.morphix.app.providers.LiveNotificationProvider
 import com.morphix.app.providers.MusicActivityProvider
 import com.morphix.app.providers.NotificationActivityProvider
+import com.morphix.app.providers.SpideyActivityProvider
 import com.morphix.app.providers.TimerActivityProvider
 import com.morphix.app.settings.AnimationPreset
 import com.morphix.app.settings.IslandSettings
@@ -1094,6 +1095,26 @@ fun DashboardScreen(
                 }
             }
 
+            // SPIDEY Assistant
+            val spideyInstalled = remember(context) { SpideyActivityProvider.isSpideyInstalled(context) }
+            DashboardSectionCard(title = "SPIDEY Assistant") {
+                SettingSwitch(
+                    title = "Show SPIDEY in island",
+                    description = when {
+                        !savedSettings.spideyEnabled ->
+                            "Off — enable to show listening, speaking and confirmation states"
+                        !spideyInstalled ->
+                            "Enabled — waiting for SPIDEY (com.spidey.assistant) to be installed"
+                        else ->
+                            "Listening for local SPIDEY state broadcasts (no polling)"
+                    },
+                    checked = savedSettings.spideyEnabled,
+                    onCheckedChange = { enable ->
+                        updateSettings(savedSettings.copy(spideyEnabled = enable))
+                    }
+                )
+            }
+
             // 10. Feature Status
             DashboardSectionCard(title = "Feature Status") {
                 FeatureStatusRow("Overlay & Cutout Engine", "Ready", ready = true)
@@ -1116,6 +1137,11 @@ fun DashboardScreen(
                 )
                 FeatureStatusRow("Silent Mode & Headphones", "Ready", ready = true)
                 FeatureStatusRow("Privacy & Priority Engine", "Ready", ready = true)
+                FeatureStatusRow(
+                    "SPIDEY Integration",
+                    if (spideyInstalled) "Ready" else "SPIDEY not installed",
+                    ready = spideyInstalled
+                )
             }
 
             // 8. Settings & Diagnostics
