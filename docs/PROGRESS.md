@@ -116,6 +116,10 @@
   - Paused music expires after 2 minutes; the playback position now advances live.
   - Windows move below the system camera/microphone indicator instead of covering it.
   - Moved `MorphixIslandPill` to its own file.
+- **Step 4.1: Priority engine & documented rules**
+  - Extracted pure-Kotlin `PriorityEngine` (`order()`, `resolve()`, `PriorityResolution`) with deterministic tie-breaking (`priority` -> `sequence` -> `id`) and delegated `ActivityProviderRegistry` conflict/focus resolution to it.
+  - Documented all priority tiers, conflict rules, expanded-card protection, transient expiry, pinned focus, and secondary bubble rules in `docs/PRIORITY_RULES.md`.
+  - Added `PriorityEngineTest` covering conflicts, tie-breaking, expanded-card protection, and transient expiry/restore.
 
 ## Decisions
 - Not imitated: biometric prompts and privacy dots (trusted system UI). Headset battery level has no public API.
@@ -126,4 +130,4 @@
 - **WindowManager Shrink Frame Artifact (Fixed)**: Replaced single-window `updateViewLayout` resizing with a dual-window (`compactView` + `expandedView` with `View.GONE` when collapsed) handoff in `IslandOverlayController` so neither window resizes or shifts X while visible, eliminating the 1-frame left-shift and swipe-drag clipping.
 - **System Settings Overlay Hiding**: Android 12–15 hides `TYPE_APPLICATION_OVERLAY` windows on sensitive Settings screens (`HIDE_OVERLAY_WINDOWS`); expected OS security behavior.
 - **Gradle Wrapper**: `gradlew` / `gradle-wrapper.jar` not yet committed; build via Android Studio or local Gradle `8.11.1`.
-- **Phase 3 Gate**: Phase 3 complete. Waiting for user approval before starting Phase 4 (Distinctive features).
+- **Phase 4 In Progress**: Step 4.1 complete; continuing Phase 4 (Distinctive features).

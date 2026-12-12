@@ -19,7 +19,11 @@ import kotlinx.coroutines.launch
 class ActivityProviderRegistry(
     private val stateManager: IslandStateManager
 ) {
-    private class Entry(val providerId: String, val activity: IslandActivity) {
+    private class Entry(
+        val providerId: String,
+        val activity: IslandActivity,
+        val sequence: Long
+    ) {
         var expiry: Job? = null
     }
 
@@ -28,6 +32,7 @@ class ActivityProviderRegistry(
     private val entries = LinkedHashMap<String, Entry>()
     private val dismissedSessions = HashMap<String, String>()
     private val collectorJobs = LinkedHashMap<String, Job>()
+    private var nextSequence: Long = 0L
 
     private val _providers = MutableStateFlow<List<ActivityProvider>>(emptyList())
     val providers: StateFlow<List<ActivityProvider>> = _providers.asStateFlow()
@@ -184,7 +189,7 @@ class ActivityProviderRegistry(
     }
 
     private fun putLocked(providerId: String, activity: IslandActivity) {
-        val entry = Entry(providerId, activity)
+        val entry = Entry(providerId, activity, ++nextSequence)
         entries.put(activity.id, entry)?.expiry?.cancel()
         if (activity.isTransient) {
             entry.expiry = activeScope?.launch { expireWhenIdle(entry) }
@@ -217,20 +222,34 @@ class ActivityProviderRegistry(
     }
 
     private fun orderedLocked(): List<IslandActivity> =
-        entries.values.map { it.activity }.sortedByDescending { it.priority }
+        PriorityEngine.order(
+            activities = entries.values.map { it.activity },
+            sequenceById = entries.mapValues { it.value.sequence }
+        )
 
     private fun focusLocked(activity: IslandActivity) {
         pinnedId = activity.id
         stateManager.presentActivity(activity)
-        publishLocked(orderedLocked(), activity)
+        val resolution = PriorityEngine.resolve(
+            activities = entries.values.map { it.activity },
+            currentState = stateManager.state.value,
+            pinnedId = pinnedId,
+            sequenceById = entries.mapValues { it.value.sequence }
+        )
+        publishLocked(resolution)
     }
 
     private fun syncStateLocked() {
-        val ordered = orderedLocked()
-        val target = selectLocked(ordered)
-        publishLocked(ordered, target)
+        val resolution = PriorityEngine.resolve(
+            activities = entries.values.map { it.activity },
+            currentState = stateManager.state.value,
+            pinnedId = pinnedId,
+            sequenceById = entries.mapValues { it.value.sequence }
+        )
+        publishLocked(resolution)
         if (stateManager.state.value is IslandState.Hidden) return
 
+        val target = resolution.primary
         if (target != null) {
             stateManager.presentActivity(target)
         } else {
@@ -238,20 +257,9 @@ class ActivityProviderRegistry(
         }
     }
 
-    private fun selectLocked(ordered: List<IslandActivity>): IslandActivity? {
-        val top = ordered.firstOrNull() ?: return null
-        if (top.priority >= IslandPriority.ACTIONABLE) return top
-        val state = stateManager.state.value
-        if (state is IslandState.Expanded) {
-            entries[state.activity.id]?.let { return it.activity }
-        }
-        if (top.isTransient) return top
-        return pinnedId?.let { entries[it]?.activity } ?: top
-    }
-
-    private fun publishLocked(ordered: List<IslandActivity>, focused: IslandActivity?) {
-        _activeActivities.value = ordered
-        _secondaryActivity.value = ordered.firstOrNull { it.id != focused?.id && !it.isTransient }
+    private fun publishLocked(resolution: PriorityResolution) {
+        _activeActivities.value = resolution.ordered
+        _secondaryActivity.value = resolution.secondary
     }
 
     companion object {
