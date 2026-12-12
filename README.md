@@ -4,9 +4,13 @@ An open-source, adaptive, and extensible Dynamic Island alternative for Android 
 
 ## Preview
 
-| Morphix App (Home) | Dynamic Island & Expanded Player |
-| --- | --- |
-| ![Morphix App Home](docs/screenshots/morphix-app-home.png) | ![Morphix Dynamic Island Showcase](docs/screenshots/morphix-island-showcase.jpg) |
+| Home | Studio | Activities |
+| --- | --- | --- |
+| ![Morphix Home](docs/screenshots/morphix-app-home.png) | ![Morphix Studio](docs/screenshots/morphix-app-studio.png) | ![Morphix Activities](docs/screenshots/morphix-app-activities.png) |
+
+| Alerts | Settings | Dynamic Island |
+| --- | --- | --- |
+| ![Morphix Alerts](docs/screenshots/morphix-app-alerts.png) | ![Morphix Settings](docs/screenshots/morphix-app-settings.png) | ![Morphix Dynamic Island Showcase](docs/screenshots/morphix-island-showcase.jpg) |
 
 ## Privacy & Architecture Principles
 
