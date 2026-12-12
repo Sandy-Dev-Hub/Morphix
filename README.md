@@ -2,25 +2,35 @@
 
 An open-source, adaptive, and extensible Dynamic Island alternative for Android built with Kotlin, Jetpack Compose, and Material 3.
 
-> **Current Status:** Phases 1 and 2 complete; Phase 3 (system integrations) in progress. Battery, timer, music, notifications, calls, navigation, progress, silent mode and headphone alerts are implemented.
+## Preview
+
+| Dynamic Island & Expanded Player | AMOLED Dashboard & Themes |
+| --- | --- |
+| ![Morphix Dynamic Island Showcase](docs/screenshots/morphix-island-showcase.jpg) | ![Morphix Dashboard Showcase](docs/screenshots/morphix-dashboard-showcase.jpg) |
 
 ## Privacy & Architecture Principles
 
 - **No root, no hidden APIs, no Accessibility Service**
 - **No internet permission, analytics, tracking, or ads**
-- **No continuous background polling**
+- **No continuous background polling** (event-driven broadcasts and system callbacks only)
 - **No bypassing OS overlay protections** (Android hides overlays on banking and sensitive system screens)
-- **Feature-scoped permissions:** Overlay permission (`SYSTEM_ALERT_WINDOW`) is explained before requesting; `POST_NOTIFICATIONS` is optional and denying it does not block the island
+- **Feature-scoped permissions:** Each permission is requested only when its feature is enabled; `POST_NOTIFICATIONS` is optional and denying it does not block the island
 - **F-Droid compatible:** Only open-source AndroidX / Kotlin dependencies
 
-## What Is Built (Phase 1)
+## Features
 
-- **AMOLED Black Theme** (`ui.theme`): Pure `#000000` background with consistent typography, spacing, and shape tokens
-- **State Machine** (`island`): `IslandStateManager` (`Hidden`, `Idle`, `Compact`, `Expanded`, `Transitioning`) and minimal `ActivityProvider` contract
-- **Overlay Window & Service** (`overlay`): `specialUse` foreground service (`MorphixOverlayService`), Compose overlay window (`IslandOverlayController`) with `OverlayLifecycleOwner`, spring expand/collapse, and `AppOpsManager` runtime revocation handling
-- **Cutout Detection** (`overlay.CutoutPositioner`): Classifies `CENTER`, `LEFT`, `RIGHT`, `NOTCH`, and `NONE` cutouts across densities and portrait/landscape orientations
-- **Customization & Persistence** (`settings`): X/Y offset, width, height, corner radius, pill color, and animation preset (`Snappy`, `Balanced`, `Gentle`) saved in DataStore
-- **Onboarding & Dashboard** (`ui`): Welcome flow with animated preview, privacy summary, safe Skip, live in-app preview matching the real island, and permission/feature status
+- **Adaptive Overlay & Cutout Engine** (`overlay`): `specialUse` foreground service (`MorphixOverlayService`), `WindowManager` (`TYPE_APPLICATION_OVERLAY`) with Compose (`OverlayLifecycleOwner`), `DisplayCutout` alignment (`CENTER`, `LEFT`, `RIGHT`, `NOTCH`, `NONE`), privacy indicator avoidance (`avoidPrivacyIndicator`), and live X/Y/width/height/corner-radius customization persisted in DataStore.
+- **Spring Motion & Gestures** (`overlay`): Interruptible spring morphing, coordinated content fade/scale choreography, tap to open source app, long-press to expand/show actions, swipe down to expand / up to collapse / sideways to switch or dismiss, optional haptics, animation speed (`Slow`, `Normal`, `Fast`), and system reduced-motion support.
+- **Live Activities & System Integrations** (`providers`):
+  - **Music:** `MediaSessionManager` title, artist, album art, live progress, equalizer waveform, and Play/Pause/Next/Previous controls.
+  - **Timer & Stopwatch:** Built-in countdown presets and stopwatch that stay accurate with the screen off.
+  - **Notifications:** `NotificationListenerService` alerts with per-app filtering, tap-to-open, and dismiss.
+  - **Live Notifications:** Ongoing calls (with Answer/Decline actions), navigation turn/distance updates, and download/task progress.
+  - **System Alerts:** Charging/battery, ringer mode (sound/vibrate/silent), and wired/Bluetooth audio device alerts.
+  - **SPIDEY Assistant Bridge:** Optional, off-by-default local broadcast integration (`com.spidey.assistant`) for hands-free voice assistant states.
+- **Priority Engine & Two-Activity Switching** (`island`): Deterministic priority & conflict resolution ([PRIORITY_RULES.md](docs/PRIORITY_RULES.md)), with a secondary side bubble and sideways swipe switching.
+- **Privacy Mode & Custom Themes** (`settings`, `ui.theme`): Optional Privacy Mode hiding notification sender/message text, plus **AMOLED**, **Obsidian**, and **Light Frost** themes with 6 surface-aware accent colours verified for WCAG 2.1 contrast.
+- **Accessibility:** TalkBack labels, section headings, 48 dp touch targets, and font-scaling support.
 
 ## Tech Stack
 
@@ -35,10 +45,11 @@ An open-source, adaptive, and extensible Dynamic Island alternative for Android 
 ```text
 app/src/main/java/com/morphix/app/
 ├── MainActivity.kt
-├── island/         # IslandState, IslandStateManager, IslandActivity, ActivityProvider
-├── overlay/        # MorphixOverlayService, IslandOverlayController, CutoutPositioner, OverlayLifecycleOwner
-├── permissions/    # OverlayPermissionHelper & lifecycle-aware state
-├── settings/       # IslandSettings, AnimationPreset, IslandSettingsRepository (DataStore)
+├── island/         # IslandState, IslandStateManager, PriorityEngine, ActivityProviderRegistry
+├── overlay/        # MorphixOverlayService, IslandOverlayController, MorphixIslandPill, CutoutPositioner, IslandMotion
+├── permissions/    # OverlayPermissionHelper, NotificationAccessHelper, SourceAppLauncher
+├── providers/      # Music, Timer/Stopwatch, Notifications, LiveNotifications, Battery, Ringer, AudioDevice, SPIDEY
+├── settings/       # IslandSettings, IslandSettingsRepository (DataStore)
 └── ui/             # OnboardingScreen, DashboardScreen, OverlayPermissionScreen, ui.theme
 ```
 
@@ -47,8 +58,8 @@ app/src/main/java/com/morphix/app/
 ### Prerequisites
 
 - **JDK 17**
-- **Android SDK** with Platform `android-35` (and Build Tools `35.0.0` / `36.0.0`)
-- **Android Studio** (Ladybug or newer) or **Gradle 8.11.1**
+- **Android SDK** with Platform `android-35`
+- **Android Studio** (Ladybug or newer) or command-line Gradle wrapper (`./gradlew`)
 
 ### Setup & Build Commands
 
@@ -61,24 +72,30 @@ app/src/main/java/com/morphix/app/
    ```properties
    sdk.dir=/path/to/Android/Sdk
    ```
-3. Run unit tests and build the debug APK:
+3. Run unit tests, lint, and build the debug APK:
    ```bash
-   gradle testDebugUnitTest assembleDebug
+   ./gradlew testDebugUnitTest lintDebug assembleDebug
    ```
-   Or open the project in Android Studio and run **Run 'app'**.
 4. Install the debug APK on a connected device:
    ```bash
    adb install -r app/build/outputs/apk/debug/app-debug.apk
    ```
    Output APK path: `app/build/outputs/apk/debug/app-debug.apk`
 
+## Documentation
+
+- [Privacy Policy](PRIVACY.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md)
+- [Compatibility Checklist](docs/COMPATIBILITY.md)
+- [Priority Engine Rules](docs/PRIORITY_RULES.md)
+
 ## Known Limitations
 
 - **System & Banking Screens:** On Android 12+, the OS sets `HIDE_OVERLAY_WINDOWS` on sensitive System Settings (such as Permission / App Info pages) and banking apps, temporarily hiding the overlay until you leave those screens. This is expected Android security behavior.
-- **Rapid-Tap Window Shrink Artifact:** After rapid continuous tapping on the island, the final shrink of the `WindowManager` window (`352 dp -> 126 dp`) can occasionally show a 1-frame horizontal shift due to `SurfaceFlinger` / `RenderThread` buffer synchronization.
-- **Gradle Wrapper:** The `gradlew` wrapper scripts are not committed yet; build with Android Studio or a local Gradle `8.11.1` installation.
-- **Hidden When Idle:** The island only appears when something is happening. Turn on **Show pill when idle** to keep it on screen.
-- **Third-Party Activities:** Calls, navigation and progress depend on the app posting an ongoing notification.
+- **Sideloaded Notification Access (Android 13+):** Sideloaded APKs require *App info → ⋮ → Allow restricted settings* before Android allows enabling Notification Access.
+- **Third-Party Live Activities:** Calls, navigation, and download progress rely on the source app posting a standard ongoing notification.
+- **Untested Devices:** Physical device verification has been performed on Samsung Galaxy A14 5G (Android 15); other Android versions and OEM skins are listed as untested in [COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ## License
 
