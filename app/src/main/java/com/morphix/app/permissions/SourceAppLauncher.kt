@@ -15,16 +15,18 @@ object SourceAppLauncher {
      */
     fun send(context: Context, intent: PendingIntent?): Boolean {
         if (intent == null) return false
-        return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val sentWithOptions = runCatching {
                 val options = ActivityOptions.makeBasic()
                     .setPendingIntentBackgroundActivityStartMode(
                         ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
                     )
                 intent.send(context, 0, null, null, null, null, options.toBundle())
-            } else {
-                intent.send()
-            }
+            }.isSuccess
+            if (sentWithOptions) return true
+        }
+        return runCatching {
+            intent.send()
         }.isSuccess
     }
 

@@ -158,6 +158,10 @@
   - Updated `app/build.gradle.kts` (`versionCode = 1`, `versionName = "1.0.0"`, `isMinifyEnabled = true`, `isShrinkResources = true`) with release signing loaded from gitignored `keystore.properties` or `MORPHIX_*` env vars.
   - Added `keystore.properties.example` and ensured `keystore.properties`, `*.jks`, `*.keystore`, `*.p12`, `*.pkcs12` are gitignored.
   - Generated local release keystore outside the repo (`C:\Users\cvbha\.morphix-release\morphix-release.jks`) and built signed `app-release.apk` and `app-release.aab`.
+- **Step 5.7: Release & store checklists**
+  - Disabled Google dependency metadata block (`dependenciesInfo { includeInApk = false; includeInBundle = false }`) in `app/build.gradle.kts` for F-Droid reproducible builds.
+  - Created `docs/RELEASE_CHECKLIST.md` covering Google Play developer verification, 12-tester/14-day closed testing, `FOREGROUND_SERVICE_SPECIAL_USE` declaration & demo video, Data Safety form, and F-Droid submission steps.
+  - Fixed call Accept/Decline action tap reliability (`MorphixIslandPill`, `SourceAppLauncher`, `LiveNotificationProvider`, `IslandOverlayController`), incoming-vs-ongoing call classification (`hasAnswerIntent`, `EXTRA_SHOW_CHRONOMETER`), and compact call timer alignment around center camera notches.
 
 - **Step 5.8: Dashboard redesign** (checked on Samsung SM_A146B, Android 15)
   - Five tabs (Home, Studio, Activities, Alerts, Settings) with detail pages, following the user's design image. Google Sans (OFL) and Material Icons (Apache 2.0).

@@ -32,6 +32,7 @@ class LiveNotificationClassifierTest {
     fun callsWithoutCallStyleFallBackToFullScreenIntent() {
         val call = Notification.CATEGORY_CALL
         assertEquals(LiveKind.INCOMING_CALL, classify(call) { copy(hasFullScreenIntent = true) })
+        assertEquals(LiveKind.INCOMING_CALL, classify(call) { copy(hasAnswerIntent = true) })
         assertEquals(LiveKind.ONGOING_CALL, classify(call))
         assertNull(classify(call, ongoing = false))
     }

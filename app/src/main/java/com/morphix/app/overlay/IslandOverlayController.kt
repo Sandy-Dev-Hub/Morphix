@@ -96,6 +96,8 @@ object IslandOverlayController {
     private const val EXPANDED_WIDTH_DP = 336
     private const val EXPANDED_HEIGHT_DP = 164
     private const val EXPANDED_CORNER_DP = 28
+    private const val CALL_BANNER_HEIGHT_DP = 76
+    private const val CALL_BANNER_CORNER_DP = 38
 
     // Slightly larger than expanded target so spring overshoot never clips.
     private const val EXPANDED_WINDOW_WIDTH_DP = 352
@@ -830,10 +832,13 @@ object IslandOverlayController {
             currentSettings.heightDp,
             currentSettings.cornerRadiusDp.coerceAtMost(currentSettings.heightDp / 2f)
         )
+        val isCallBanner = activity?.category == ActivityCategory.CALL &&
+            activity.actions.size >= 2 &&
+            !showActions
         val expandedGeo = IslandGeometry(
             EXPANDED_WIDTH_DP.toFloat(),
-            EXPANDED_HEIGHT_DP.toFloat(),
-            EXPANDED_CORNER_DP.toFloat()
+            if (isCallBanner) CALL_BANNER_HEIGHT_DP.toFloat() else EXPANDED_HEIGHT_DP.toFloat(),
+            if (isCallBanner) CALL_BANNER_CORNER_DP.toFloat() else EXPANDED_CORNER_DP.toFloat()
         )
         val reducedMotion by rememberSystemReducedMotion()
         val path by cardPath.collectAsState()
@@ -939,10 +944,10 @@ object IslandOverlayController {
                     val current = activity ?: return@MorphixIslandPill
                     if (current.category == ActivityCategory.ASSISTANT) {
                         SpideyActivityProvider.performAction(action.index)
-                        collapseCard()
                     } else {
                         LiveNotificationProvider.performAction(current.id, action.index)
                     }
+                    collapseCard()
                 }
             )
         }

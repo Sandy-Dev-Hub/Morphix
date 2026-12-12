@@ -17,6 +17,7 @@ import com.morphix.app.island.IslandTone
 import com.morphix.app.island.ProviderEvent
 import com.morphix.app.permissions.NotificationAccessHelper
 import com.morphix.app.permissions.SourceAppLauncher
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +37,8 @@ data class LiveNotificationTraits(
     val hasProgress: Boolean = false,
     val isProgressComplete: Boolean = false,
     val callType: Int = CALL_TYPE_UNKNOWN,
-    val hasFullScreenIntent: Boolean = false
+    val hasFullScreenIntent: Boolean = false,
+    val hasAnswerIntent: Boolean = false
 ) {
     companion object {
         const val CALL_TYPE_UNKNOWN = 0
@@ -64,9 +66,10 @@ object LiveNotificationClassifier {
             return when (traits.callType) {
                 LiveNotificationTraits.CALL_TYPE_INCOMING,
                 LiveNotificationTraits.CALL_TYPE_SCREENING -> LiveKind.INCOMING_CALL
-                LiveNotificationTraits.CALL_TYPE_ONGOING -> LiveKind.ONGOING_CALL
+                LiveNotificationTraits.CALL_TYPE_ONGOING ->
+                    if (traits.hasAnswerIntent) LiveKind.INCOMING_CALL else LiveKind.ONGOING_CALL
                 else -> when {
-                    traits.hasFullScreenIntent -> LiveKind.INCOMING_CALL
+                    traits.hasAnswerIntent || traits.hasFullScreenIntent -> LiveKind.INCOMING_CALL
                     traits.isOngoing -> LiveKind.ONGOING_CALL
                     else -> null
                 }
@@ -122,8 +125,8 @@ object LiveNotificationProvider : ActivityProvider {
     private val _events = MutableSharedFlow<ProviderEvent>(extraBufferCapacity = 64)
     override val events: Flow<ProviderEvent> = _events.asSharedFlow()
 
-    private val live = LinkedHashMap<String, LiveSource>()
-    private val iconCache = HashMap<String, Bitmap?>()
+    private val live = ConcurrentHashMap<String, LiveSource>()
+    private val iconCache = ConcurrentHashMap<String, Bitmap?>()
 
     private var appContext: Context? = null
     private var enabledByUser = false
@@ -231,7 +234,12 @@ object LiveNotificationProvider : ActivityProvider {
             hasProgress = LiveNotificationClassifier.hasProgress(notification),
             isProgressComplete = max in 1..current,
             callType = extras.getInt(EXTRA_CALL_TYPE, LiveNotificationTraits.CALL_TYPE_UNKNOWN),
-            hasFullScreenIntent = notification.fullScreenIntent != null
+            hasFullScreenIntent = notification.fullScreenIntent != null,
+            hasAnswerIntent = extras.containsKey(EXTRA_ANSWER_INTENT) ||
+                notification.actions.orEmpty().any { action ->
+                    val label = action.title?.toString()?.lowercase().orEmpty()
+                    label.contains("answer") || label.contains("accept")
+                }
         )
     }
 
@@ -285,7 +293,8 @@ object LiveNotificationProvider : ActivityProvider {
                 priority = IslandPriority.ONGOING_CALL,
                 compactBadge = "Call",
                 glyph = IslandGlyph.CALL,
-                tone = IslandTone.POSITIVE
+                tone = IslandTone.POSITIVE,
+                startedAtMs = if (showsElapsed && notification.`when` > 0L) notification.`when` else null
             )
             LiveKind.NAVIGATION -> base.copy(
                 category = ActivityCategory.NAVIGATION,
@@ -329,7 +338,14 @@ object LiveNotificationProvider : ActivityProvider {
                 val intent = action.actionIntent ?: return@mapNotNull null
                 val label = action.title?.toString()?.trim()?.takeIf { it.isNotEmpty() }
                     ?: return@mapNotNull null
-                Control(label, intent, IslandTone.ACCENT)
+                val lower = label.lowercase()
+                val tone = when {
+                    lower.contains("decline") || lower.contains("reject") ||
+                        lower.contains("end") || lower.contains("hang") -> IslandTone.NEGATIVE
+                    lower.contains("answer") || lower.contains("accept") -> IslandTone.POSITIVE
+                    else -> IslandTone.ACCENT
+                }
+                Control(label, intent, tone)
             }
             .take(MAX_ACTIONS)
     }

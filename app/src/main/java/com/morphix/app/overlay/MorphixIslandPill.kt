@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -205,35 +207,134 @@ fun MorphixIslandPill(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    IslandActivityIcon(
-                        icon = activityIcon,
-                        glyph = glyph,
-                        tint = accentColor,
-                        size = 18.dp
-                    )
-                    if (activeCategory == ActivityCategory.MUSIC) {
-                        MusicEqualizerWaveform(
-                            isPlaying = isMusicPlaying,
-                            barColor = accentColor,
-                            barHeight = 14.dp
+                    if (activeCategory == ActivityCategory.CALL && startedAtMs != null) {
+                        IslandActivityIcon(
+                            icon = activityIcon,
+                            glyph = glyph,
+                            tint = accentColor,
+                            size = 18.dp
                         )
-                    } else if (!badge.isNullOrBlank()) {
-                        Text(
-                            text = badge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 8.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (!badge.isNullOrBlank()) {
+                                Text(
+                                    text = badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accentColor,
+                                    maxLines = 1
+                                )
+                            }
+                            MusicEqualizerWaveform(
+                                isPlaying = true,
+                                barColor = accentColor,
+                                barHeight = 14.dp
+                            )
+                        }
+                    } else {
+                        IslandActivityIcon(
+                            icon = activityIcon,
+                            glyph = glyph,
+                            tint = accentColor,
+                            size = 18.dp
                         )
+                        if (activeCategory == ActivityCategory.MUSIC) {
+                            MusicEqualizerWaveform(
+                                isPlaying = isMusicPlaying,
+                                barColor = accentColor,
+                                barHeight = 14.dp
+                            )
+                        } else if (!badge.isNullOrBlank()) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 8.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            if (choreography.expandedAlpha > 0.01f) {
+            val isCallBanner = activeCategory == ActivityCategory.CALL && !showActions && actions.size >= 2
+            if (choreography.expandedAlpha > 0.01f && isCallBanner) {
+                val declineAction = actions.firstOrNull {
+                    val l = it.label.lowercase()
+                    l.contains("decline") || l.contains("reject") || l.contains("end") || l.contains("hang")
+                } ?: actions.first()
+                val answerAction = actions.firstOrNull {
+                    val l = it.label.lowercase()
+                    l.contains("answer") || l.contains("accept")
+                } ?: actions.last()
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp)
+                        .graphicsLayer {
+                            alpha = choreography.expandedAlpha
+                            scaleX = choreography.expandedScale
+                            scaleY = choreography.expandedScale
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(actionSurfaceColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        IslandActivityIcon(
+                            icon = activityIcon,
+                            glyph = glyph,
+                            tint = accentColor,
+                            size = if (activityIcon != null) 44.dp else 22.dp
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (subtitle.isNotBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = secondaryColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CallCircleButton(
+                            isAnswer = false,
+                            label = declineAction.label,
+                            backgroundColor = Color(0xFFEF4444),
+                            onClick = { onAction(declineAction) }
+                        )
+                        CallCircleButton(
+                            isAnswer = true,
+                            label = answerAction.label,
+                            backgroundColor = Color(0xFF22C55E),
+                            onClick = { onAction(answerAction) }
+                        )
+                    }
+                }
+            } else if (choreography.expandedAlpha > 0.01f) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -552,17 +653,7 @@ private fun MediaTransportIconButton(
         modifier = Modifier
             .size(width = 56.dp, height = 48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .semantics {
-                contentDescription = actionLabel
-                role = Role.Button
-                onClick(label = actionLabel) {
-                    onClick()
-                    true
-                }
-            }
-            .pointerInput(onClick) {
-                detectTapGestures(onTap = { onClick() })
-            },
+            .clickable(onClickLabel = actionLabel, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(24.dp)) {
@@ -649,17 +740,7 @@ private fun IslandActionChip(
         modifier = modifier
             .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(10.dp))
-            .semantics {
-                contentDescription = label
-                role = Role.Button
-                onClick(label = label) {
-                    onClick()
-                    true
-                }
-            }
-            .pointerInput(onClick) {
-                detectTapGestures(onTap = { onClick() })
-            },
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(10.dp),
         color = backgroundColor
     ) {
@@ -674,6 +755,52 @@ private fun IslandActionChip(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@Composable
+private fun CallCircleButton(
+    isAnswer: Boolean,
+    label: String,
+    backgroundColor: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(backgroundColor)
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer {
+                    if (!isAnswer) rotationZ = 135f
+                }
+        ) {
+            val w = size.width
+            val h = size.height
+            val phone = Path().apply {
+                moveTo(w * 0.27f, h * 0.45f)
+                cubicTo(w * 0.35f, h * 0.62f, w * 0.48f, h * 0.72f, w * 0.64f, h * 0.78f)
+                lineTo(w * 0.75f, h * 0.67f)
+                cubicTo(w * 0.78f, h * 0.64f, w * 0.82f, h * 0.63f, w * 0.86f, h * 0.65f)
+                lineTo(w * 0.94f, h * 0.68f)
+                cubicTo(w * 0.98f, h * 0.70f, w * 1.00f, h * 0.74f, w * 1.00f, h * 0.79f)
+                lineTo(w * 1.00f, h * 0.91f)
+                cubicTo(w * 1.00f, h * 0.96f, w * 0.96f, h * 1.00f, w * 0.91f, h * 1.00f)
+                cubicTo(w * 0.41f, h * 0.97f, w * 0.03f, h * 0.59f, w * 0.00f, h * 0.09f)
+                cubicTo(w * 0.00f, h * 0.04f, w * 0.04f, h * 0.00f, w * 0.09f, h * 0.00f)
+                lineTo(w * 0.21f, h * 0.00f)
+                cubicTo(w * 0.26f, h * 0.00f, w * 0.30f, h * 0.03f, w * 0.32f, h * 0.08f)
+                lineTo(w * 0.35f, h * 0.19f)
+                cubicTo(w * 0.36f, h * 0.23f, w * 0.35f, h * 0.27f, w * 0.32f, h * 0.30f)
+                close()
+            }
+            drawPath(phone, Color.White)
         }
     }
 }
