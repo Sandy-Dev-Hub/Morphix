@@ -18,8 +18,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.morphix.app.MainActivity
 import com.morphix.app.permissions.OverlayPermissionHelper
+import com.morphix.app.providers.AudioDeviceProvider
 import com.morphix.app.providers.BatteryActivityProvider
+import com.morphix.app.providers.LiveNotificationProvider
 import com.morphix.app.providers.MusicActivityProvider
+import com.morphix.app.providers.NotificationActivityProvider
+import com.morphix.app.providers.RingerModeProvider
 import com.morphix.app.providers.TimerActivityProvider
 import com.morphix.app.settings.IslandSettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +49,7 @@ class MorphixOverlayService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var settingsJob: Job? = null
     private var appOpsListener: AppOpsManager.OnOpChangedListener? = null
+    private var systemAlertProviderIds: List<String> = emptyList()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -102,22 +107,46 @@ class MorphixOverlayService : Service() {
                         TimerActivityProvider.attachContext(this@MorphixOverlayService)
                         MusicActivityProvider.attachContext(this@MorphixOverlayService)
                         MusicActivityProvider.setEnabled(initial.musicEnabled)
-                        IslandOverlayController.providerRegistry.register(
-                            BatteryActivityProvider(this@MorphixOverlayService)
+                        NotificationActivityProvider.attachContext(this@MorphixOverlayService)
+                        NotificationActivityProvider.updateConfig(
+                            enabled = initial.notificationsEnabled,
+                            blocked = initial.blockedNotificationPackages
                         )
+                        LiveNotificationProvider.attachContext(this@MorphixOverlayService)
+                        LiveNotificationProvider.updateConfig(
+                            enabled = initial.liveActivitiesEnabled,
+                            blocked = initial.blockedNotificationPackages
+                        )
+                        setSystemAlertsEnabled(initial.systemAlertsEnabled)
                         IslandOverlayController.providerRegistry.register(
                             TimerActivityProvider
                         )
                         IslandOverlayController.providerRegistry.register(
                             MusicActivityProvider
                         )
+                        IslandOverlayController.providerRegistry.register(
+                            NotificationActivityProvider
+                        )
+                        IslandOverlayController.providerRegistry.register(
+                            LiveNotificationProvider
+                        )
                         IslandOverlayController.providerRegistry.startAll(serviceScope)
+                        if (!isStickyRestart) IslandOverlayController.presentWelcome()
                         _isRunning.value = true
                         repo.settings.collect { updated ->
                             if (!OverlayPermissionHelper.isGranted(this@MorphixOverlayService)) {
                                 stopOverlayAndSelf()
                             } else {
                                 MusicActivityProvider.setEnabled(updated.musicEnabled)
+                                NotificationActivityProvider.updateConfig(
+                                    enabled = updated.notificationsEnabled,
+                                    blocked = updated.blockedNotificationPackages
+                                )
+                                LiveNotificationProvider.updateConfig(
+                                    enabled = updated.liveActivitiesEnabled,
+                                    blocked = updated.blockedNotificationPackages
+                                )
+                                setSystemAlertsEnabled(updated.systemAlertsEnabled)
                                 IslandOverlayController.applySettings(
                                     this@MorphixOverlayService,
                                     updated
@@ -138,6 +167,7 @@ class MorphixOverlayService : Service() {
     override fun onDestroy() {
         stopWatchingOverlayPermission()
         IslandOverlayController.providerRegistry.stopAll()
+        setSystemAlertsEnabled(false)
         settingsJob?.cancel()
         settingsJob = null
         serviceScope.cancel()
@@ -145,6 +175,23 @@ class MorphixOverlayService : Service() {
         _isRunning.value = false
         Log.d(TAG, "MorphixOverlayService destroyed")
         super.onDestroy()
+    }
+
+    /** Adds or removes the charging, ringer and headphone alerts. */
+    private fun setSystemAlertsEnabled(enabled: Boolean) {
+        val registry = IslandOverlayController.providerRegistry
+        if (enabled && systemAlertProviderIds.isEmpty()) {
+            val providers = listOf(
+                BatteryActivityProvider(this),
+                RingerModeProvider(this),
+                AudioDeviceProvider(this)
+            )
+            systemAlertProviderIds = providers.map { it.id }
+            providers.forEach(registry::register)
+        } else if (!enabled) {
+            systemAlertProviderIds.forEach(registry::unregister)
+            systemAlertProviderIds = emptyList()
+        }
     }
 
     private fun startWatchingOverlayPermission() {
@@ -186,6 +233,7 @@ class MorphixOverlayService : Service() {
     private fun stopOverlayAndSelf() {
         stopWatchingOverlayPermission()
         IslandOverlayController.providerRegistry.stopAll()
+        setSystemAlertsEnabled(false)
         settingsJob?.cancel()
         settingsJob = null
         IslandOverlayController.remove(this)

@@ -103,8 +103,22 @@
   - Implemented `MusicActivityProvider` (`addOnActiveSessionsChangedListener`, `MediaController.Callback`, scaled artwork <= 128 px, never logs media content) + `MusicSessionSelector`.
   - Wired album artwork, track/artist, and **Prev / Play-Pause / Next** controls into `MorphixIslandPill`, and added **Music Controls** + sideloaded **"Allow restricted settings"** guidance in `DashboardScreen`.
   - Added `MusicSessionSelectorTest`.
+- **Step 3.5: Notifications with `NotificationListenerService`**
+  - Added `notificationsEnabled` and `blockedNotificationPackages` in `IslandSettings` / `IslandSettingsRepository`.
+  - Implemented `NotificationFilter` and `NotificationActivityProvider` (never logs/uploads content; ignores own package, group summaries, media sessions, and blocked packages; supports tap-to-open `PendingIntent` and clean revocation via `onListenerDisconnected()` / `ON_RESUME`).
+  - Wired `MorphixNotificationListenerService`, `MorphixOverlayService`, `IslandOverlayController` (Open / Dismiss actions), and `DashboardScreen` (enable toggle + per-app filter list).
+  - Added `NotificationFilterTest`.
+- **Step 3.6: Behaviour guide alignment** (verified on Samsung SM_A146B, Android 15)
+  - Idle island is hidden by default (`showIdlePill` setting). Transient alerts expire after `alertDurationMs` (default 2.5 s) and the previous activity returns.
+  - Tap opens the source app, long press expands, outside tap collapses, swipe switches or dismisses. A second ongoing activity shows as a bubble.
+  - `ActivityProviderRegistry` now holds several activities per provider and handles expiry, focus and dismissal.
+  - Battery alerts fire on state changes only. Added `RingerModeProvider`, `AudioDeviceProvider` and `LiveNotificationProvider` (calls, navigation, progress from ongoing notifications).
+  - Paused music expires after 2 minutes; the playback position now advances live.
+  - Windows move below the system camera/microphone indicator instead of covering it.
+  - Moved `MorphixIslandPill` to its own file.
 
 ## Decisions
+- Not imitated: biometric prompts and privacy dots (trusted system UI). Headset battery level has no public API.
 - Package name set to `com.morphix.app` for the new project.
 - Using `compileSdk = 35` (installed on build machine; `android-37.0` is present as a preview/new dir name not matched by AGP 8.7.3) with `targetSdk = 36` and `minSdk = 29`.
 
@@ -112,4 +126,4 @@
 - **WindowManager Shrink Frame Artifact (Fixed)**: Replaced single-window `updateViewLayout` resizing with a dual-window (`compactView` + `expandedView` with `View.GONE` when collapsed) handoff in `IslandOverlayController` so neither window resizes or shifts X while visible, eliminating the 1-frame left-shift and swipe-drag clipping.
 - **System Settings Overlay Hiding**: Android 12–15 hides `TYPE_APPLICATION_OVERLAY` windows on sensitive Settings screens (`HIDE_OVERLAY_WINDOWS`); expected OS security behavior.
 - **Gradle Wrapper**: `gradlew` / `gradle-wrapper.jar` not yet committed; build via Android Studio or local Gradle `8.11.1`.
-- **Phase 3 In Progress**: Step 3.1 complete; continuing Phase 3 (System integrations).
+- **Phase 3 Gate**: Phase 3 complete. Waiting for user approval before starting Phase 4 (Distinctive features).

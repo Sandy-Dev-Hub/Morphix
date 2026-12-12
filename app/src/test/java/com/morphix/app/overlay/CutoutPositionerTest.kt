@@ -186,4 +186,19 @@ class CutoutPositionerTest {
         assertEquals((landscapeW - compactW) / 2, pos.xPx)
         assertEquals((8 * density).toInt(), pos.yPx)
     }
+
+    @Test
+    fun windowMovesBelowPrivacyIndicatorOnlyWhenItWouldCoverIt() {
+        val indicator = CutoutRect(left = 1000, top = 20, right = 1060, bottom = 80)
+        fun place(visibleWidth: Int) = CutoutPositioner.avoidPrivacyIndicator(
+            position = OverlayPosition(xPx = 40, yPx = 10),
+            windowWidthPx = 1000,
+            visibleWidthPx = visibleWidth,
+            visibleHeightPx = 400,
+            indicator = indicator,
+            gapPx = 6
+        )
+        assertEquals(OverlayPosition(40, 86), place(visibleWidth = 1000))
+        assertEquals(OverlayPosition(40, 10), place(visibleWidth = 300))
+    }
 }

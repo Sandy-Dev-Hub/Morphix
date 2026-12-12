@@ -2,7 +2,7 @@
 
 An open-source, adaptive, and extensible Dynamic Island alternative for Android built with Kotlin, Jetpack Compose, and Material 3.
 
-> **Current Status:** Phase 1 (Foundation) complete. System integrations (music, battery, notifications, timers, Bluetooth) are labeled **"Coming later"** in the app and will be built in Phase 3.
+> **Current Status:** Phases 1 and 2 complete; Phase 3 (system integrations) in progress. Battery, timer, music, notifications, calls, navigation, progress, silent mode and headphone alerts are implemented.
 
 ## Privacy & Architecture Principles
 
@@ -77,7 +77,8 @@ app/src/main/java/com/morphix/app/
 - **System & Banking Screens:** On Android 12+, the OS sets `HIDE_OVERLAY_WINDOWS` on sensitive System Settings (such as Permission / App Info pages) and banking apps, temporarily hiding the overlay until you leave those screens. This is expected Android security behavior.
 - **Rapid-Tap Window Shrink Artifact:** After rapid continuous tapping on the island, the final shrink of the `WindowManager` window (`352 dp -> 126 dp`) can occasionally show a 1-frame horizontal shift due to `SurfaceFlinger` / `RenderThread` buffer synchronization.
 - **Gradle Wrapper:** The `gradlew` wrapper scripts are not committed yet; build with Android Studio or a local Gradle `8.11.1` installation.
-- **Unbuilt Features:** System activity providers (battery, timer, music, notifications, Bluetooth) and Phase 2 gesture polish are not yet implemented.
+- **Hidden When Idle:** The island only appears when something is happening. Turn on **Show pill when idle** to keep it on screen.
+- **Third-Party Activities:** Calls, navigation and progress depend on the app posting an ongoing notification.
 
 ## License
 

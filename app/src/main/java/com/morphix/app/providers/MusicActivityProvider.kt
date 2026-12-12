@@ -9,11 +9,14 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.morphix.app.island.ActivityCategory
 import com.morphix.app.island.ActivityProvider
 import com.morphix.app.island.IslandActivity
+import com.morphix.app.island.IslandPriority
 import com.morphix.app.island.ProviderEvent
 import com.morphix.app.permissions.NotificationAccessHelper
+import com.morphix.app.permissions.SourceAppLauncher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,8 +39,18 @@ data class MusicSessionState(
     val artwork: Bitmap?,
     val isPlaying: Boolean,
     val positionMs: Long = 0L,
-    val durationMs: Long = 0L
-)
+    val durationMs: Long = 0L,
+    val positionUpdatedAtMs: Long = 0L,
+    val playbackSpeed: Float = 1f
+) {
+    /** Position at [nowMs] (elapsedRealtime), extrapolated from the session's last report. */
+    fun positionAt(nowMs: Long): Long {
+        if (!isPlaying || positionUpdatedAtMs <= 0L) return positionMs
+        val advanced = ((nowMs - positionUpdatedAtMs).coerceAtLeast(0L) * playbackSpeed).toLong()
+        val position = (positionMs + advanced).coerceAtLeast(0L)
+        return if (durationMs > 0L) position.coerceAtMost(durationMs) else position
+    }
+}
 
 /**
  * Pure-Kotlin session selection and metadata fallback logic.
@@ -57,6 +70,12 @@ object MusicSessionSelector {
 
     fun formatArtist(rawArtist: String?): String =
         rawArtist?.trim()?.takeIf { it.isNotEmpty() } ?: "Playing media"
+
+    /** How much longer a paused session may stay visible; zero or less means it is stale. */
+    fun remainingPausedLingerMs(pausedSinceMs: Long, nowMs: Long): Long =
+        pausedSinceMs + PAUSED_LINGER_MS - nowMs
+
+    const val PAUSED_LINGER_MS = 120_000L
 }
 
 /**
@@ -91,6 +110,9 @@ object MusicActivityProvider : ActivityProvider {
     private val trackedControllers = mutableMapOf<MediaController, MediaController.Callback>()
     private var activeController: MediaController? = null
     private var enabledByUser: Boolean = false
+    private var lastPlayingPackage: String? = null
+    private var observedPauseAtMs: Long = 0L
+    private val expirePausedSession = Runnable { clearSession() }
 
     fun attachContext(context: Context) {
         appContext = context.applicationContext
@@ -172,6 +194,14 @@ object MusicActivityProvider : ActivityProvider {
         }
     }
 
+    /** Opens the player that owns the current session. */
+    fun openSourceApp(): Boolean {
+        val ctx = appContext ?: return false
+        val controller = activeController ?: return false
+        return SourceAppLauncher.send(ctx, controller.sessionActivity) ||
+            SourceAppLauncher.launchPackage(ctx, controller.packageName)
+    }
+
     fun skipToNext() {
         activeController?.transportControls?.skipToNext()
     }
@@ -234,6 +264,25 @@ object MusicActivityProvider : ActivityProvider {
 
         val chosen = controllers[bestIdx]
         val candidate = candidates[bestIdx]
+        val playback = chosen.playbackState
+        mainHandler.removeCallbacks(expirePausedSession)
+        if (candidate.isPlaying) {
+            lastPlayingPackage = candidate.packageName
+        } else {
+            val now = SystemClock.elapsedRealtime()
+            if (lastPlayingPackage == candidate.packageName) {
+                lastPlayingPackage = null
+                observedPauseAtMs = now
+            }
+            val pausedSince = maxOf(playback?.lastPositionUpdateTime ?: 0L, observedPauseAtMs)
+            val remaining = MusicSessionSelector.remainingPausedLingerMs(pausedSince, now)
+            if (!candidate.isActiveState || remaining <= 0L) {
+                activeController = null
+                clearSession()
+                return
+            }
+            mainHandler.postDelayed(expirePausedSession, remaining)
+        }
         activeController = chosen
 
         val meta = chosen.metadata
@@ -242,7 +291,7 @@ object MusicActivityProvider : ActivityProvider {
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         val scaledArt = rawArt?.let(::scaleBitmapDown)
         val durationMs = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
-        val positionMs = chosen.playbackState?.position?.coerceAtLeast(0L) ?: 0L
+        val positionMs = playback?.position?.coerceAtLeast(0L) ?: 0L
 
         val title = MusicSessionSelector.formatTitle(candidate.title, candidate.packageName)
         val artist = MusicSessionSelector.formatArtist(candidate.artist)
@@ -253,7 +302,9 @@ object MusicActivityProvider : ActivityProvider {
             artwork = scaledArt,
             isPlaying = candidate.isPlaying,
             positionMs = positionMs,
-            durationMs = durationMs
+            durationMs = durationMs,
+            positionUpdatedAtMs = playback?.lastPositionUpdateTime ?: 0L,
+            playbackSpeed = playback?.playbackSpeed ?: 1f
         )
         _mediaState.value = state
         _events.tryEmit(
@@ -264,7 +315,9 @@ object MusicActivityProvider : ActivityProvider {
                     title = title,
                     subtitle = artist,
                     compactBadge = if (candidate.isPlaying) "▶" else "⏸",
-                    priority = 24
+                    priority = IslandPriority.MUSIC,
+                    sessionKey = "${candidate.packageName}|$title",
+                    icon = scaledArt
                 )
             )
         )
@@ -287,6 +340,7 @@ object MusicActivityProvider : ActivityProvider {
     }
 
     private fun clearSession() {
+        mainHandler.removeCallbacks(expirePausedSession)
         _mediaState.value = null
         _events.tryEmit(ProviderEvent.ActivityCleared(ACTIVITY_ID))
     }

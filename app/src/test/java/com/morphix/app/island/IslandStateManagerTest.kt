@@ -29,8 +29,8 @@ class IslandStateManagerTest {
     }
 
     @Test
-    fun allEightActivityCategoriesExist() {
-        assertEquals(8, ActivityCategory.entries.size)
+    fun allActivityCategoriesExist() {
+        assertEquals(11, ActivityCategory.entries.size)
     }
 
     @Test

@@ -25,6 +25,12 @@ data class IslandSettings(
     val motionDamping: Float = IslandMotionConfig.fromPreset(AnimationPreset.BALANCED).dampingRatio,
     val hapticsEnabled: Boolean = true,
     val musicEnabled: Boolean = false,
+    val notificationsEnabled: Boolean = false,
+    val liveActivitiesEnabled: Boolean = false,
+    val systemAlertsEnabled: Boolean = true,
+    val showIdlePill: Boolean = false,
+    val alertDurationMs: Int = DEFAULT_ALERT_DURATION_MS,
+    val blockedNotificationPackages: Set<String> = emptySet(),
     val hasCompletedOnboarding: Boolean = false,
     val isIslandEnabled: Boolean = false
 ) {
@@ -41,7 +47,8 @@ data class IslandSettings(
         motionDamping = motionDamping.coerceIn(
             IslandMotionConfig.MIN_DAMPING_RATIO,
             IslandMotionConfig.MAX_DAMPING_RATIO
-        )
+        ),
+        alertDurationMs = alertDurationMs.coerceIn(MIN_ALERT_DURATION_MS, MAX_ALERT_DURATION_MS)
     )
 
     fun motionConfig(reducedMotion: Boolean = false): IslandMotionConfig =
@@ -60,6 +67,9 @@ data class IslandSettings(
         const val MAX_HEIGHT_DP = 56f
         const val MIN_CORNER_RADIUS_DP = 4f
         const val MAX_CORNER_RADIUS_DP = 28f
+        const val MIN_ALERT_DURATION_MS = 1_500
+        const val MAX_ALERT_DURATION_MS = 6_000
+        const val DEFAULT_ALERT_DURATION_MS = 2_500
 
         val DEFAULT = IslandSettings()
     }

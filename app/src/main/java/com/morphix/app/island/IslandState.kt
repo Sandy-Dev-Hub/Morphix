@@ -13,3 +13,10 @@ sealed interface IslandState {
         val to: IslandState
     ) : IslandState
 }
+
+val IslandState.activityOrNull: IslandActivity?
+    get() = when (this) {
+        is IslandState.Compact -> activity
+        is IslandState.Expanded -> activity
+        else -> null
+    }

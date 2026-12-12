@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,7 +72,9 @@ import com.morphix.app.permissions.NotificationAccessHelper
 import com.morphix.app.permissions.OverlayPermissionHelper
 import com.morphix.app.permissions.rememberNotificationAccessState
 import com.morphix.app.permissions.rememberOverlayPermissionState
+import com.morphix.app.providers.LiveNotificationProvider
 import com.morphix.app.providers.MusicActivityProvider
+import com.morphix.app.providers.NotificationActivityProvider
 import com.morphix.app.providers.TimerActivityProvider
 import com.morphix.app.settings.AnimationPreset
 import com.morphix.app.settings.IslandSettings
@@ -102,6 +105,7 @@ fun DashboardScreen(
     val lastSwipeAction by IslandOverlayController.lastSwipeAction.collectAsState()
     val timerSnapshot by TimerActivityProvider.snapshot.collectAsState()
     val musicState by MusicActivityProvider.mediaState.collectAsState()
+    val seenNotificationApps by NotificationActivityProvider.seenApps.collectAsState()
     val savedSettings by settingsRepo.settings.collectAsState(initial = IslandSettings.DEFAULT)
 
     var showNotificationAccessDialog by remember { mutableStateOf(false) }
@@ -115,6 +119,25 @@ fun DashboardScreen(
         if (savedSettings.musicEnabled && hasNotificationAccess) {
             MusicActivityProvider.attachContext(context)
             MusicActivityProvider.setEnabled(true)
+        } else if (!hasNotificationAccess) {
+            MusicActivityProvider.stop()
+        }
+        NotificationActivityProvider.attachContext(context)
+        NotificationActivityProvider.updateConfig(
+            enabled = savedSettings.notificationsEnabled,
+            blocked = savedSettings.blockedNotificationPackages
+        )
+        LiveNotificationProvider.attachContext(context)
+        LiveNotificationProvider.updateConfig(
+            enabled = savedSettings.liveActivitiesEnabled,
+            blocked = savedSettings.blockedNotificationPackages
+        )
+        if (hasNotificationAccess) {
+            NotificationActivityProvider.onAccessConnected()
+            NotificationActivityProvider.start()
+        } else {
+            NotificationActivityProvider.onAccessRevoked()
+            LiveNotificationProvider.onAccessRevoked()
         }
     }
 
@@ -122,6 +145,12 @@ fun DashboardScreen(
         val safe = newSettings.clamped()
         IslandOverlayController.applySettings(context, safe)
         scope.launch { settingsRepo.save(safe) }
+    }
+
+    /** For size, position and colour changes: shows the island briefly, since it may be hidden. */
+    fun updateAppearance(newSettings: IslandSettings) {
+        updateSettings(newSettings)
+        IslandOverlayController.previewPlacement()
     }
 
     var hasNotificationPermission by remember {
@@ -184,13 +213,13 @@ fun DashboardScreen(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
             title = {
                 Text(
-                    text = "Notification Access for Music",
+                    text = "Notification Access",
                     color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
                 Text(
-                    text = "Android requires Notification Access so Morphix can read active media sessions (title, artist, artwork, play/pause/next/prev). Morphix never logs or uploads media or notification content.\n\nSideloaded APK note: if Morphix is greyed out in Notification Access, open App Info -> tap ⋮ (top right) -> Allow restricted settings first.",
+                    text = "Android requires Notification Access so Morphix can read media sessions, notifications, calls and other ongoing activities. Morphix never logs or uploads any of this content.\n\nSideloaded APK note: if Morphix is greyed out in Notification Access, open App Info -> tap ⋮ (top right) -> Allow restricted settings first.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
@@ -393,7 +422,11 @@ fun DashboardScreen(
                         )
                         Text(
                             text = if (isServiceRunning) {
-                                "Foreground service running (specialUse)"
+                                if (savedSettings.showIdlePill) {
+                                    "On"
+                                } else {
+                                    "On — hidden until something is happening"
+                                }
                             } else {
                                 "Off — toggle on to display the overlay"
                             },
@@ -406,6 +439,57 @@ fun DashboardScreen(
                         onCheckedChange = { toggleIslandService(it) }
                     )
                 }
+            }
+
+            // Island behaviour
+            DashboardSectionCard(title = "Behaviour") {
+                SettingSwitch(
+                    title = "Show pill when idle",
+                    description = "Keep a black pill on screen when nothing is active",
+                    checked = savedSettings.showIdlePill,
+                    onCheckedChange = { updateSettings(savedSettings.copy(showIdlePill = it)) }
+                )
+                SettingSwitch(
+                    title = "System alerts",
+                    description = "Charging, low battery, silent mode and headphones",
+                    checked = savedSettings.systemAlertsEnabled,
+                    onCheckedChange = { updateSettings(savedSettings.copy(systemAlertsEnabled = it)) }
+                )
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Alert duration",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = String.format(
+                                java.util.Locale.US,
+                                "%.1f s",
+                                savedSettings.alertDurationMs / 1000f
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Slider(
+                        value = savedSettings.alertDurationMs.toFloat(),
+                        onValueChange = {
+                            val rounded = (it / 500f).roundToInt() * 500
+                            updateSettings(savedSettings.copy(alertDurationMs = rounded))
+                        },
+                        valueRange = IslandSettings.MIN_ALERT_DURATION_MS.toFloat()..
+                            IslandSettings.MAX_ALERT_DURATION_MS.toFloat()
+                    )
+                }
+                Text(
+                    text = "Tap opens the app · Long-press expands · Tap outside collapses · Swipe switches or dismisses",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             // 4. Permission Status
@@ -421,7 +505,7 @@ fun DashboardScreen(
                     isPositive = hasNotificationPermission
                 )
                 PermissionRow(
-                    title = "Notification access (Music)",
+                    title = "Notification access",
                     status = if (hasNotificationAccess) "Granted" else "Optional",
                     isPositive = hasNotificationAccess
                 )
@@ -489,14 +573,14 @@ fun DashboardScreen(
                     val isBlack = !savedSettings.isWhitePill
                     if (isBlack) {
                         Button(
-                            onClick = { updateSettings(savedSettings.copy(isWhitePill = false)) },
+                            onClick = { updateAppearance(savedSettings.copy(isWhitePill = false)) },
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Black Pill")
                         }
                         OutlinedButton(
-                            onClick = { updateSettings(savedSettings.copy(isWhitePill = true)) },
+                            onClick = { updateAppearance(savedSettings.copy(isWhitePill = true)) },
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -504,14 +588,14 @@ fun DashboardScreen(
                         }
                     } else {
                         OutlinedButton(
-                            onClick = { updateSettings(savedSettings.copy(isWhitePill = false)) },
+                            onClick = { updateAppearance(savedSettings.copy(isWhitePill = false)) },
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Black Pill")
                         }
                         Button(
-                            onClick = { updateSettings(savedSettings.copy(isWhitePill = true)) },
+                            onClick = { updateAppearance(savedSettings.copy(isWhitePill = true)) },
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -525,35 +609,35 @@ fun DashboardScreen(
                     value = savedSettings.offsetXdp,
                     valueRange = IslandSettings.MIN_OFFSET_X_DP..IslandSettings.MAX_OFFSET_X_DP,
                     unit = "dp",
-                    onValueChange = { updateSettings(savedSettings.copy(offsetXdp = it)) }
+                    onValueChange = { updateAppearance(savedSettings.copy(offsetXdp = it)) }
                 )
                 SettingSlider(
                     label = "Y Offset",
                     value = savedSettings.offsetYdp,
                     valueRange = IslandSettings.MIN_OFFSET_Y_DP..IslandSettings.MAX_OFFSET_Y_DP,
                     unit = "dp",
-                    onValueChange = { updateSettings(savedSettings.copy(offsetYdp = it)) }
+                    onValueChange = { updateAppearance(savedSettings.copy(offsetYdp = it)) }
                 )
                 SettingSlider(
                     label = "Width",
                     value = savedSettings.widthDp,
                     valueRange = IslandSettings.MIN_WIDTH_DP..IslandSettings.MAX_WIDTH_DP,
                     unit = "dp",
-                    onValueChange = { updateSettings(savedSettings.copy(widthDp = it)) }
+                    onValueChange = { updateAppearance(savedSettings.copy(widthDp = it)) }
                 )
                 SettingSlider(
                     label = "Height",
                     value = savedSettings.heightDp,
                     valueRange = IslandSettings.MIN_HEIGHT_DP..IslandSettings.MAX_HEIGHT_DP,
                     unit = "dp",
-                    onValueChange = { updateSettings(savedSettings.copy(heightDp = it)) }
+                    onValueChange = { updateAppearance(savedSettings.copy(heightDp = it)) }
                 )
                 SettingSlider(
                     label = "Corner Radius",
                     value = savedSettings.cornerRadiusDp,
                     valueRange = IslandSettings.MIN_CORNER_RADIUS_DP..IslandSettings.MAX_CORNER_RADIUS_DP,
                     unit = "dp",
-                    onValueChange = { updateSettings(savedSettings.copy(cornerRadiusDp = it)) }
+                    onValueChange = { updateAppearance(savedSettings.copy(cornerRadiusDp = it)) }
                 )
             }
 
@@ -765,33 +849,38 @@ fun DashboardScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing.xs)
                 ) {
+                    val compactButtonPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                     OutlinedButton(
                         onClick = { TimerActivityProvider.startTimer(60_000L, "1m Timer") },
                         shape = MaterialTheme.shapes.small,
+                        contentPadding = compactButtonPadding,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("1m")
+                        Text("1m", maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = { TimerActivityProvider.startTimer(5 * 60_000L, "5m Timer") },
                         shape = MaterialTheme.shapes.small,
+                        contentPadding = compactButtonPadding,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("5m")
+                        Text("5m", maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = { TimerActivityProvider.startTimer(10 * 60_000L, "10m Timer") },
                         shape = MaterialTheme.shapes.small,
+                        contentPadding = compactButtonPadding,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("10m")
+                        Text("10m", maxLines = 1)
                     }
                     Button(
                         onClick = { TimerActivityProvider.startStopwatch("Stopwatch") },
                         shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.weight(1.3f)
+                        contentPadding = compactButtonPadding,
+                        modifier = Modifier.weight(1.4f)
                     ) {
-                        Text("Stopwatch")
+                        Text("Stopwatch", maxLines = 1)
                     }
                 }
             }
@@ -846,7 +935,116 @@ fun DashboardScreen(
                 }
             }
 
-            // 9. Feature Status
+            // Live activities
+            DashboardSectionCard(title = "Live Activities") {
+                SettingSwitch(
+                    title = "Show ongoing activities",
+                    description = when {
+                        !savedSettings.liveActivitiesEnabled ->
+                            "Off — enable for calls, navigation, downloads, rides and workouts"
+                        !hasNotificationAccess -> "Notification access needed"
+                        else -> "Shown for as long as the app keeps its ongoing notification"
+                    },
+                    checked = savedSettings.liveActivitiesEnabled,
+                    onCheckedChange = { enable ->
+                        updateSettings(savedSettings.copy(liveActivitiesEnabled = enable))
+                        if (enable && !hasNotificationAccess) showNotificationAccessDialog = true
+                    }
+                )
+            }
+
+            // 9. Notifications
+            DashboardSectionCard(title = "Notifications") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Show notifications in island",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = when {
+                                !savedSettings.notificationsEnabled -> "Off — enable to display incoming alerts"
+                                !hasNotificationAccess -> "Notification access needed"
+                                else -> "New notifications appear briefly; tap to open"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = savedSettings.notificationsEnabled,
+                        onCheckedChange = { enable ->
+                            if (enable && !hasNotificationAccess) {
+                                updateSettings(savedSettings.copy(notificationsEnabled = true))
+                                showNotificationAccessDialog = true
+                            } else {
+                                updateSettings(savedSettings.copy(notificationsEnabled = enable))
+                            }
+                        }
+                    )
+                }
+                if (savedSettings.notificationsEnabled && !hasNotificationAccess) {
+                    OutlinedButton(
+                        onClick = { showNotificationAccessDialog = true },
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Grant Notification Access")
+                    }
+                }
+                if (seenNotificationApps.isNotEmpty() || savedSettings.blockedNotificationPackages.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    Text(
+                        text = "Per-app filter",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val combinedApps = remember(seenNotificationApps, savedSettings.blockedNotificationPackages) {
+                        val map = linkedMapOf<String, String>()
+                        seenNotificationApps.forEach { map[it.packageName] = it.appLabel }
+                        savedSettings.blockedNotificationPackages.forEach { pkg ->
+                            if (!map.containsKey(pkg)) map[pkg] = pkg.substringAfterLast('.')
+                        }
+                        map.entries.toList()
+                    }
+                    combinedApps.take(8).forEach { (pkg, label) ->
+                        val allowed = pkg !in savedSettings.blockedNotificationPackages
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = allowed,
+                                onCheckedChange = { allow ->
+                                    val nextBlocked = if (allow) {
+                                        savedSettings.blockedNotificationPackages - pkg
+                                    } else {
+                                        savedSettings.blockedNotificationPackages + pkg
+                                    }
+                                    updateSettings(savedSettings.copy(blockedNotificationPackages = nextBlocked))
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 10. Feature Status
             DashboardSectionCard(title = "Feature Status") {
                 FeatureStatusRow("Overlay & Cutout Engine", "Ready", ready = true)
                 FeatureStatusRow("Battery & Charging", "Ready", ready = true)
@@ -856,8 +1054,17 @@ fun DashboardScreen(
                     if (hasNotificationAccess) "Ready" else "Needs access",
                     ready = hasNotificationAccess
                 )
-                FeatureStatusRow("Notifications", "Coming later", ready = false)
-                FeatureStatusRow("Bluetooth Devices", "Coming later", ready = false)
+                FeatureStatusRow(
+                    "Notifications",
+                    if (hasNotificationAccess) "Ready" else "Needs access",
+                    ready = hasNotificationAccess
+                )
+                FeatureStatusRow(
+                    "Calls, Navigation & Progress",
+                    if (hasNotificationAccess) "Ready" else "Needs access",
+                    ready = hasNotificationAccess
+                )
+                FeatureStatusRow("Silent Mode & Headphones", "Ready", ready = true)
                 FeatureStatusRow("Privacy & Priority Engine", "Coming later", ready = false)
             }
 
@@ -1036,6 +1243,37 @@ private fun FeatureStatusRow(
             style = MaterialTheme.typography.bodySmall,
             color = if (ready) MorphixColors.Positive else MorphixColors.TextMuted
         )
+    }
+}
+
+@Composable
+private fun SettingSwitch(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

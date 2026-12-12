@@ -10,6 +10,8 @@ import androidx.core.content.ContextCompat
 import com.morphix.app.island.ActivityCategory
 import com.morphix.app.island.ActivityProvider
 import com.morphix.app.island.IslandActivity
+import com.morphix.app.island.IslandPriority
+import com.morphix.app.island.IslandTone
 import com.morphix.app.island.ProviderEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +58,7 @@ object TimerActivityProvider : ActivityProvider {
     private var tickerScope: CoroutineScope? = null
     private var tickerJob: Job? = null
     private var isScreenInteractive: Boolean = true
+    private var runCount: Int = 0
 
     fun attachContext(context: Context) {
         appContext = context.applicationContext
@@ -115,12 +118,14 @@ object TimerActivityProvider : ActivityProvider {
 
     fun startTimer(durationMs: Long, label: String = "Timer") {
         engine.startTimer(durationMs, label)
+        runCount++
         publishSnapshot()
         ensureTickerIfNeeded()
     }
 
     fun startStopwatch(label: String = "Stopwatch") {
         engine.startStopwatch(label)
+        runCount++
         publishSnapshot()
         ensureTickerIfNeeded()
     }
@@ -188,7 +193,14 @@ object TimerActivityProvider : ActivityProvider {
                         title = title,
                         subtitle = statusText,
                         compactBadge = snap.formattedTime,
-                        priority = 30
+                        priority = if (snap.isFinished) {
+                            IslandPriority.TIMER_FINISHED
+                        } else {
+                            IslandPriority.TIMER
+                        },
+                        // A timer swiped away while running must still come back when it finishes.
+                        sessionKey = "$runCount-${snap.isFinished}",
+                        tone = if (snap.isFinished) IslandTone.NEGATIVE else IslandTone.WARNING
                     )
                 )
             )

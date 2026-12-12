@@ -2,21 +2,31 @@ package com.morphix.app.island
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Manages registered [ActivityProvider]s and pipelines their [ProviderEvent]s
- * into [IslandStateManager].
+ * Manages registered [ActivityProvider]s and decides which of their activities the island shows.
+ *
+ * - Transient alerts expire after [transientDurationMs] and the previous activity returns.
+ * - Ongoing activities stay until their provider clears them.
+ * - The user can cycle between ongoing activities, or dismiss one until its session changes.
  */
 class ActivityProviderRegistry(
     private val stateManager: IslandStateManager
 ) {
+    private class Entry(val providerId: String, val activity: IslandActivity) {
+        var expiry: Job? = null
+    }
+
     private val lock = Any()
     private val registered = LinkedHashMap<String, ActivityProvider>()
-    private val activeByProvider = LinkedHashMap<String, IslandActivity>()
+    private val entries = LinkedHashMap<String, Entry>()
+    private val dismissedSessions = HashMap<String, String>()
     private val collectorJobs = LinkedHashMap<String, Job>()
 
     private val _providers = MutableStateFlow<List<ActivityProvider>>(emptyList())
@@ -25,7 +35,16 @@ class ActivityProviderRegistry(
     private val _activeActivities = MutableStateFlow<List<IslandActivity>>(emptyList())
     val activeActivities: StateFlow<List<IslandActivity>> = _activeActivities.asStateFlow()
 
+    private val _secondaryActivity = MutableStateFlow<IslandActivity?>(null)
+
+    /** The next ongoing activity, shown as a minimal bubble beside the island. */
+    val secondaryActivity: StateFlow<IslandActivity?> = _secondaryActivity.asStateFlow()
+
+    @Volatile
+    var transientDurationMs: Long = DEFAULT_TRANSIENT_DURATION_MS
+
     private var activeScope: CoroutineScope? = null
+    private var pinnedId: String? = null
 
     fun register(provider: ActivityProvider) {
         synchronized(lock) {
@@ -40,13 +59,13 @@ class ActivityProviderRegistry(
     fun unregister(providerId: String) {
         val removed = synchronized(lock) {
             collectorJobs.remove(providerId)?.cancel()
-            activeByProvider.remove(providerId)
-            val provider = registered.remove(providerId)
+            val provider = registered.remove(providerId) ?: return
             _providers.value = registered.values.toList()
+            removeAllOfLocked(providerId)
             syncStateLocked()
             provider
         }
-        removed?.stop()
+        removed.stop()
     }
 
     fun startAll(scope: CoroutineScope) {
@@ -64,14 +83,61 @@ class ActivityProviderRegistry(
             activeScope = null
             collectorJobs.values.forEach { it.cancel() }
             collectorJobs.clear()
-            activeByProvider.clear()
+            entries.values.forEach { it.expiry?.cancel() }
+            entries.clear()
+            dismissedSessions.clear()
+            pinnedId = null
             _activeActivities.value = emptyList()
+            _secondaryActivity.value = null
             if (stateManager.state.value !is IslandState.Hidden) {
                 stateManager.clearActivity()
             }
             registered.values.toList()
         }
         toStop.forEach { it.stop() }
+    }
+
+    /** Shows a one-off alert that does not come from a provider. */
+    fun presentAlert(activity: IslandActivity) {
+        synchronized(lock) {
+            putLocked(APP_PROVIDER_ID, activity.copy(isTransient = true))
+            syncStateLocked()
+        }
+    }
+
+    /** Re-evaluates what to show, e.g. after the user collapses the island. */
+    fun refresh() {
+        synchronized(lock) {
+            if (entries.isNotEmpty()) syncStateLocked()
+        }
+    }
+
+    /** Moves focus to the next ([delta] > 0) or previous ongoing activity and keeps it there. */
+    fun cycle(delta: Int) {
+        synchronized(lock) {
+            val ongoing = orderedLocked().filterNot { it.isTransient }
+            if (ongoing.isEmpty()) return
+            val currentId = stateManager.state.value.activityOrNull?.id
+            val index = ongoing.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+            focusLocked(ongoing[(index + delta).mod(ongoing.size)])
+        }
+    }
+
+    fun focus(activityId: String) {
+        synchronized(lock) {
+            entries[activityId]?.let { focusLocked(it.activity) }
+        }
+    }
+
+    /** Hides an activity. Ongoing ones stay hidden until their session changes or ends. */
+    fun dismiss(activityId: String) {
+        synchronized(lock) {
+            val entry = removeLocked(activityId) ?: return
+            if (!entry.activity.isTransient) {
+                dismissedSessions[activityId] = entry.activity.sessionKey
+            }
+            syncStateLocked()
+        }
     }
 
     private fun startProvider(provider: ActivityProvider, scope: CoroutineScope) {
@@ -91,19 +157,25 @@ class ActivityProviderRegistry(
         synchronized(lock) {
             when (event) {
                 is ProviderEvent.ActivityUpdated -> {
-                    activeByProvider[providerId] = event.activity
+                    val activity = event.activity
+                    if (dismissedSessions[activity.id] == activity.sessionKey) return
+                    dismissedSessions.remove(activity.id)
+                    putLocked(providerId, activity)
                     syncStateLocked()
                 }
                 is ProviderEvent.ActivityCleared -> {
-                    val current = activeByProvider[providerId]
-                    if (event.activityId == null || current?.id == event.activityId) {
-                        activeByProvider.remove(providerId)
-                        syncStateLocked()
+                    val id = event.activityId
+                    if (id == null) {
+                        removeAllOfLocked(providerId)
+                    } else {
+                        dismissedSessions.remove(id)
+                        removeLocked(id) ?: return
                     }
+                    syncStateLocked()
                 }
                 is ProviderEvent.AvailabilityChanged -> {
                     if (!event.available) {
-                        activeByProvider.remove(providerId)
+                        removeAllOfLocked(providerId)
                         syncStateLocked()
                     }
                 }
@@ -111,16 +183,79 @@ class ActivityProviderRegistry(
         }
     }
 
+    private fun putLocked(providerId: String, activity: IslandActivity) {
+        val entry = Entry(providerId, activity)
+        entries.put(activity.id, entry)?.expiry?.cancel()
+        if (activity.isTransient) {
+            entry.expiry = activeScope?.launch { expireWhenIdle(entry) }
+        }
+    }
+
+    private suspend fun expireWhenIdle(entry: Entry) {
+        val id = entry.activity.id
+        delay(transientDurationMs)
+        // Never pull a card away while the user has it open.
+        stateManager.state.first { !(it is IslandState.Expanded && it.activity.id == id) }
+        synchronized(lock) {
+            if (entries[id] === entry) {
+                entries.remove(id)
+                syncStateLocked()
+            }
+        }
+    }
+
+    private fun removeLocked(activityId: String): Entry? {
+        if (pinnedId == activityId) pinnedId = null
+        return entries.remove(activityId)?.also { it.expiry?.cancel() }
+    }
+
+    private fun removeAllOfLocked(providerId: String) {
+        entries.filterValues { it.providerId == providerId }.keys.forEach { id ->
+            dismissedSessions.remove(id)
+            removeLocked(id)
+        }
+    }
+
+    private fun orderedLocked(): List<IslandActivity> =
+        entries.values.map { it.activity }.sortedByDescending { it.priority }
+
+    private fun focusLocked(activity: IslandActivity) {
+        pinnedId = activity.id
+        stateManager.presentActivity(activity)
+        publishLocked(orderedLocked(), activity)
+    }
+
     private fun syncStateLocked() {
-        val ordered = activeByProvider.values.sortedByDescending { it.priority }
-        _activeActivities.value = ordered
-        val top = ordered.firstOrNull()
+        val ordered = orderedLocked()
+        val target = selectLocked(ordered)
+        publishLocked(ordered, target)
         if (stateManager.state.value is IslandState.Hidden) return
 
-        if (top != null) {
-            stateManager.presentActivity(top)
+        if (target != null) {
+            stateManager.presentActivity(target)
         } else {
             stateManager.clearActivity()
         }
+    }
+
+    private fun selectLocked(ordered: List<IslandActivity>): IslandActivity? {
+        val top = ordered.firstOrNull() ?: return null
+        if (top.priority >= IslandPriority.ACTIONABLE) return top
+        val state = stateManager.state.value
+        if (state is IslandState.Expanded) {
+            entries[state.activity.id]?.let { return it.activity }
+        }
+        if (top.isTransient) return top
+        return pinnedId?.let { entries[it]?.activity } ?: top
+    }
+
+    private fun publishLocked(ordered: List<IslandActivity>, focused: IslandActivity?) {
+        _activeActivities.value = ordered
+        _secondaryActivity.value = ordered.firstOrNull { it.id != focused?.id && !it.isTransient }
+    }
+
+    companion object {
+        const val DEFAULT_TRANSIENT_DURATION_MS = 2_500L
+        private const val APP_PROVIDER_ID = "morphix-app"
     }
 }

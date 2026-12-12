@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.morphix.app.overlay.AnimationSpeed
 import kotlinx.coroutines.flow.Flow
@@ -42,6 +44,18 @@ class IslandSettingsRepository(private val context: Context) {
                 ?: IslandSettings.DEFAULT.hapticsEnabled,
             musicEnabled = prefs[KEY_MUSIC_ENABLED]
                 ?: IslandSettings.DEFAULT.musicEnabled,
+            notificationsEnabled = prefs[KEY_NOTIFICATIONS_ENABLED]
+                ?: IslandSettings.DEFAULT.notificationsEnabled,
+            liveActivitiesEnabled = prefs[KEY_LIVE_ACTIVITIES_ENABLED]
+                ?: IslandSettings.DEFAULT.liveActivitiesEnabled,
+            systemAlertsEnabled = prefs[KEY_SYSTEM_ALERTS_ENABLED]
+                ?: IslandSettings.DEFAULT.systemAlertsEnabled,
+            showIdlePill = prefs[KEY_SHOW_IDLE_PILL]
+                ?: IslandSettings.DEFAULT.showIdlePill,
+            alertDurationMs = prefs[KEY_ALERT_DURATION_MS]
+                ?: IslandSettings.DEFAULT.alertDurationMs,
+            blockedNotificationPackages = prefs[KEY_BLOCKED_NOTIFICATION_PACKAGES]
+                ?: IslandSettings.DEFAULT.blockedNotificationPackages,
             hasCompletedOnboarding = prefs[KEY_ONBOARDING_COMPLETED]
                 ?: IslandSettings.DEFAULT.hasCompletedOnboarding,
             isIslandEnabled = prefs[KEY_ISLAND_ENABLED]
@@ -64,6 +78,12 @@ class IslandSettingsRepository(private val context: Context) {
             prefs[KEY_MOTION_DAMPING] = safe.motionDamping
             prefs[KEY_HAPTICS_ENABLED] = safe.hapticsEnabled
             prefs[KEY_MUSIC_ENABLED] = safe.musicEnabled
+            prefs[KEY_NOTIFICATIONS_ENABLED] = safe.notificationsEnabled
+            prefs[KEY_LIVE_ACTIVITIES_ENABLED] = safe.liveActivitiesEnabled
+            prefs[KEY_SYSTEM_ALERTS_ENABLED] = safe.systemAlertsEnabled
+            prefs[KEY_SHOW_IDLE_PILL] = safe.showIdlePill
+            prefs[KEY_ALERT_DURATION_MS] = safe.alertDurationMs
+            prefs[KEY_BLOCKED_NOTIFICATION_PACKAGES] = safe.blockedNotificationPackages
             prefs[KEY_ONBOARDING_COMPLETED] = safe.hasCompletedOnboarding
             prefs[KEY_ISLAND_ENABLED] = safe.isIslandEnabled
         }
@@ -97,6 +117,12 @@ class IslandSettingsRepository(private val context: Context) {
             prefs[KEY_MOTION_DAMPING] = defaults.motionDamping
             prefs[KEY_HAPTICS_ENABLED] = defaults.hapticsEnabled
             prefs[KEY_MUSIC_ENABLED] = defaults.musicEnabled
+            prefs[KEY_NOTIFICATIONS_ENABLED] = defaults.notificationsEnabled
+            prefs[KEY_LIVE_ACTIVITIES_ENABLED] = defaults.liveActivitiesEnabled
+            prefs[KEY_SYSTEM_ALERTS_ENABLED] = defaults.systemAlertsEnabled
+            prefs[KEY_SHOW_IDLE_PILL] = defaults.showIdlePill
+            prefs[KEY_ALERT_DURATION_MS] = defaults.alertDurationMs
+            prefs[KEY_BLOCKED_NOTIFICATION_PACKAGES] = defaults.blockedNotificationPackages
             prefs[KEY_ONBOARDING_COMPLETED] = defaults.hasCompletedOnboarding
         }
     }
@@ -114,6 +140,12 @@ class IslandSettingsRepository(private val context: Context) {
         val KEY_MOTION_DAMPING = floatPreferencesKey("motion_damping")
         val KEY_HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val KEY_MUSIC_ENABLED = booleanPreferencesKey("music_enabled")
+        val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val KEY_LIVE_ACTIVITIES_ENABLED = booleanPreferencesKey("live_activities_enabled")
+        val KEY_SYSTEM_ALERTS_ENABLED = booleanPreferencesKey("system_alerts_enabled")
+        val KEY_SHOW_IDLE_PILL = booleanPreferencesKey("show_idle_pill")
+        val KEY_ALERT_DURATION_MS = intPreferencesKey("alert_duration_ms")
+        val KEY_BLOCKED_NOTIFICATION_PACKAGES = stringSetPreferencesKey("blocked_notification_packages")
         val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("has_completed_onboarding")
         val KEY_ISLAND_ENABLED = booleanPreferencesKey("is_island_enabled")
     }

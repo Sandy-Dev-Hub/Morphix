@@ -66,13 +66,14 @@ object CutoutPositioner {
             ?: return CutoutInfo(CutoutType.NONE, null)
 
         val centerRatio = primary.centerX.toFloat() / screenWidthPx.toFloat()
-        val isWideNotch = primary.width >= screenWidthPx * 0.18f ||
+        val isTopEdgeNotch = primary.top <= 4 ||
+            primary.width >= screenWidthPx * 0.18f ||
             (primary.top == 0 && primary.width > primary.height * 1.4f)
 
         val type = when {
             centerRatio < 0.38f -> CutoutType.LEFT
             centerRatio > 0.62f -> CutoutType.RIGHT
-            isWideNotch -> CutoutType.NOTCH
+            isTopEdgeNotch -> CutoutType.NOTCH
             else -> CutoutType.CENTER
         }
 
@@ -147,7 +148,7 @@ object CutoutPositioner {
             CutoutType.NOTCH -> {
                 if (bounds != null) {
                     // Place just below U/V/teardrop notches so the camera never covers pill content.
-                    bounds.bottom + (2 * safeDensity).roundToInt()
+                    bounds.bottom + (4 * safeDensity).roundToInt()
                 } else {
                     defaultY
                 }
@@ -167,5 +168,26 @@ object CutoutPositioner {
         )
 
         return OverlayPosition(xPx = clampedX, yPx = clampedY)
+    }
+
+    /**
+     * Moves a window below the system's camera/microphone indicator if it would cover it.
+     * [visibleWidthPx] is the drawn width, centred in the window.
+     */
+    fun avoidPrivacyIndicator(
+        position: OverlayPosition,
+        windowWidthPx: Int,
+        visibleWidthPx: Int,
+        visibleHeightPx: Int,
+        indicator: CutoutRect?,
+        gapPx: Int
+    ): OverlayPosition {
+        if (indicator == null || indicator.width <= 0 || indicator.height <= 0) return position
+        val left = position.xPx + (windowWidthPx - visibleWidthPx) / 2
+        val overlaps = left < indicator.right &&
+            left + visibleWidthPx > indicator.left &&
+            position.yPx < indicator.bottom &&
+            position.yPx + visibleHeightPx > indicator.top
+        return if (overlaps) position.copy(yPx = indicator.bottom + gapPx) else position
     }
 }
