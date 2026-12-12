@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,6 +48,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -536,10 +542,24 @@ private fun MediaTransportIconButton(
     tint: Color,
     onClick: () -> Unit
 ) {
+    val actionLabel = when (type) {
+        MediaIconType.PREVIOUS -> "Previous track"
+        MediaIconType.PLAY -> "Play"
+        MediaIconType.PAUSE -> "Pause"
+        MediaIconType.NEXT -> "Next track"
+    }
     Box(
         modifier = Modifier
-            .size(width = 56.dp, height = 38.dp)
+            .size(width = 56.dp, height = 48.dp)
             .clip(RoundedCornerShape(12.dp))
+            .semantics {
+                contentDescription = actionLabel
+                role = Role.Button
+                onClick(label = actionLabel) {
+                    onClick()
+                    true
+                }
+            }
             .pointerInput(onClick) {
                 detectTapGestures(onTap = { onClick() })
             },
@@ -627,15 +647,26 @@ private fun IslandActionChip(
 ) {
     Surface(
         modifier = modifier
-            .height(32.dp)
+            .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(10.dp))
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                onClick(label = label) {
+                    onClick()
+                    true
+                }
+            }
             .pointerInput(onClick) {
                 detectTapGestures(onTap = { onClick() })
             },
         shape = RoundedCornerShape(10.dp),
         color = backgroundColor
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,

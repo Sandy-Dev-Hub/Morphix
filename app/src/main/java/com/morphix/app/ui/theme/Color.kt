@@ -10,7 +10,7 @@ object MorphixColors {
 
     val TextPrimary = Color(0xFFF5F5F7)
     val TextSecondary = Color(0xFFA1A1AA)
-    val TextMuted = Color(0xFF71717A)
+    val TextMuted = Color(0xFF8E8E98)
 
     val Accent = Color(0xFF5E9CFF)
     val AccentContainer = Color(0xFF16243D)

@@ -147,6 +147,9 @@
 - **Step 5.3: Compatibility checklist**
   - Audited all `Build.VERSION.SDK_INT` branches across the codebase (`R`, `S`, `TIRAMISU`, `UPSIDE_DOWN_CAKE`).
   - Created `docs/COMPATIBILITY.md` covering Android 10–16+ and Samsung vs. non-Samsung OEMs, listing `SM_A146B` (Android 15) as tested and marking all other combinations honestly as untested.
+- **Step 5.4: Accessibility pass**
+  - Added TalkBack labels, `Role.Button` / `Role.RadioButton` / `heading()` semantics, and 48 dp touch targets for Dashboard accent swatches and `MediaTransportIconButton`, plus flexible `heightIn(min = 36.dp)` + `semantics` on `IslandActionChip` for font scaling.
+  - Raised `MorphixColors.TextMuted` (`0xFF71717A` -> `0xFF8E8E98`) for > 4.5:1 contrast on AMOLED black/surface backgrounds.
 
 ## Decisions
 - Not imitated: biometric prompts and privacy dots (trusted system UI). Headset battery level has no public API.

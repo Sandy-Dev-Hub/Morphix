@@ -51,6 +51,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -630,20 +636,32 @@ fun DashboardScreen(
                         val swatchColor = accent.darkSurfaceColor
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .background(swatchColor)
-                                .then(
-                                    if (selected) {
-                                        Modifier.border(2.5.dp, Color.White, CircleShape)
-                                    } else {
-                                        Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                                    }
-                                )
+                                .semantics {
+                                    contentDescription = "Accent colour ${accent.label}"
+                                    role = Role.RadioButton
+                                    this.selected = selected
+                                }
                                 .clickable {
                                     updateAppearance(savedSettings.copy(accentColor = accent))
-                                }
-                        )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .then(
+                                        if (selected) {
+                                            Modifier.border(2.5.dp, Color.White, CircleShape)
+                                        } else {
+                                            Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                        }
+                                    )
+                            )
+                        }
                     }
                 }
 
@@ -1231,7 +1249,8 @@ private fun DashboardSectionCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() }
                 )
                 trailingAction?.invoke()
             }
