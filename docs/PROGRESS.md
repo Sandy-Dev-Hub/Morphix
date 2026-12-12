@@ -137,6 +137,9 @@
   - Added `IslandPriority.ASSISTANT` (`60`) and `IslandGlyph.MIC` in `IslandActivity.kt` / `IslandActivityVisuals.kt`.
   - Added `spideyEnabled` to `IslandSettings` / `IslandSettingsRepository`, `<package android:name="com.spidey.assistant" />` to `AndroidManifest.xml`, and wired `MorphixOverlayService`, `IslandOverlayController`, and `DashboardScreen`.
   - Added `SpideyActivityProviderTest` covering state mapping, Privacy Mode redaction, and sender verification.
+- **Step 5.1: GitHub Actions CI**
+  - Generated Gradle wrapper (`8.11.1`: `gradlew`, `gradlew.bat`, `gradle/wrapper/*`).
+  - Added `.github/workflows/ci.yml` running `testDebugUnitTest`, `lintDebug`, and `assembleDebug` on `main` pushes and PRs, uploading test, lint, and debug APK artifacts.
 
 ## Decisions
 - Not imitated: biometric prompts and privacy dots (trusted system UI). Headset battery level has no public API.
